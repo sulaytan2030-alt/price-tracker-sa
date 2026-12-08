@@ -50,7 +50,7 @@ def fetch_html(url: str, timeout: int = 20, retries: int = 2) -> str:
     if "noon.com" in url and api_key:
         target_url = (
             f"https://api.zenrows.com/v1/?apikey={api_key}"
-            f"&url={requests.utils.quote(url, safe='')}&premium_proxy=true&proxy_country=sa"
+            f"&url={requests.utils.quote(url, safe='')}&proxy_country=sa"
         )
 
     last_err = None
