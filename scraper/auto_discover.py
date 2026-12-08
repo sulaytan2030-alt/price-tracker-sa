@@ -1,0 +1,141 @@
+import os
+import re
+from datetime import datetime, timezone
+from urllib.parse import quote_plus, urlparse, parse_qs, unquote
+import requests
+from bs4 import BeautifulSoup
+from supabase import create_client
+
+SUPABASE_URL = os.environ["SUPABASE_URL"]
+SUPABASE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+ZENROWS_API_KEY = os.environ["ZENROWS_API_KEY"]
+
+supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
+
+# المتاجر السعودية المستهدفة في البحث التلقائي
+TARGET_STORES = {
+    "jarir.com": "Jarir",
+    "extra.com": "eXtra",
+    "almanea.sa": "Almanea",
+    "blackbox.com.sa": "BlackBox",
+    "iblackstores.com": "iBlackStores",
+    "noon.com": "Noon",
+    "amazon.sa": "Amazon SA",
+}
+
+# كلمات مستبعدة لتجنب الإكسسوارات وصفحات الأقسام العامة
+EXCLUDE_KEYWORDS = [
+    "case", "cover", "screen protector", "charger", "cable", "adapter",
+    "كفر", "حماية", "شاحن", "كيبل", "سلك", "غلاف", "ستيكر", "حامل",
+    "/category/", "/categories/", "/search?", "/brand/", "/collection/"
+]
+
+
+def clean_google_url(href: str) -> str | None:
+    if not href:
+        return None
+    if href.startswith("/url?"):
+        parsed = parse_qs(urlparse(href).query)
+        q = parsed.get("q", [None])[0]
+        return unquote(q) if q else None
+    if href.startswith("http"):
+        return href
+    return None
+
+
+def match_target_store(url: str) -> str | None:
+    try:
+        domain = urlparse(url).netloc.lower().replace("www.", "")
+        for store_domain, store_name in TARGET_STORES.items():
+            if domain == store_domain or domain.endswith("." + store_domain):
+                return store_name
+    except Exception:
+        pass
+    return None
+
+
+def is_valid_product_link(url: str, title: str, query_text: str) -> bool:
+    combined = f"{url} {title}".lower()
+    if any(bad in combined for bad in EXCLUDE_KEYWORDS):
+        return False
+
+    # التحقق من تطابق الكلمات المفتاحية الأساسية للمنتج (مثل الموديل والسعة)
+    tokens = [t.lower() for t in re.findall(r"[a-zA-Z0-9\u0600-\u06FF]+", query_text) if len(t) >= 2]
+    if not tokens:
+        return True
+    matched = sum(1 for t in tokens if t in combined)
+    return matched >= max(1, int(len(tokens) * 0.6))
+
+
+def search_google_via_zenrows(query_text: str) -> list[dict]:
+    sites_filter = " OR ".join([f"site:{d}" for d in TARGET_STORES.keys()])
+    full_query = f"{query_text} ({sites_filter})"
+    google_url = f"https://www.google.com/search?q={quote_plus(full_query)}&gl=sa&hl=ar&num=20"
+
+    resp = requests.get(
+        "https://api.zenrows.com/v1/",
+        params={
+            "apikey": ZENROWS_API_KEY,
+            "url": google_url,
+            "premium_proxy": "true",
+            "proxy_country": "sa",
+        },
+        timeout=60,
+    )
+    resp.raise_for_status()
+
+    soup = BeautifulSoup(resp.text, "html.parser")
+    discovered = []
+    seen_urls = set()
+
+    for a in soup.select("a[href]"):
+        raw_href = a.get("href", "")
+        clean_url = clean_google_url(raw_href)
+        if not clean_url or clean_url in seen_urls:
+            continue
+        if "google." in urlparse(clean_url).netloc:
+            continue
+
+        store_name = match_target_store(clean_url)
+        if not store_name:
+            continue
+
+        title_text = a.get_text(" ", strip=True)
+        if not is_valid_product_link(clean_url, title_text, query_text):
+            continue
+
+        seen_urls.add(clean_url)
+        discovered.append({
+            "product_name": query_text,
+            "store_name": store_name,
+            "url": clean_url.split("#")[0],
+            "is_active": True,
+        })
+
+    return discovered
+
+
+def main():
+    res = supabase.table("search_queries").select("*").eq("is_active", True).execute()
+    queries = res.data or []
+    print(f"Found {len(queries)} active search queries.")
+
+    for q in queries:
+        q_id = q["id"]
+        q_text = q["query_text"]
+        print(f"Scanning Google SA for: {q_text}")
+        try:
+            links = search_google_via_zenrows(q_text)
+            print(f" -> Discovered {len(links)} valid store links.")
+            for item in links:
+                supabase.table("tracked_urls").upsert(item, on_conflict="url").execute()
+
+            supabase.table("search_queries").update({
+                "last_scanned_at": datetime.now(timezone.utc).isoformat()
+            }).eq("id", q_id).execute()
+        except Exception as e:
+            print(f"Error scanning '{q_text}': {e}")
+
+
+if __name__ == "__main__":
+    main()
