@@ -40,29 +40,33 @@ def parse_price_value(raw_val: str | None) -> float | None:
 
 def fetch_html(url: str, timeout: int = 20, retries: int = 2) -> str:
     api_key = os.getenv("SCRAPER_API_KEY", "").strip()
-    target_url = url
-    req_headers = {
-        **HEADERS,
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
-        "Referer": "https://www.google.com.sa/",
-    }
-
-    if "noon.com" in url and api_key:
-        target_url = (
-            f"https://api.zenrows.com/v1/?apikey={api_key}"
-            f"&url={requests.utils.quote(url, safe='')}&proxy_country=sa"
-        )
-
     last_err = None
+
     for attempt in range(1, retries + 1):
         try:
-            resp = cffi_requests.get(
-                target_url,
-                headers=req_headers,
-                impersonate="chrome124",
-                timeout=max(timeout, 30) if "noon.com" in url else timeout,
-                allow_redirects=True,
-            )
+            if "noon.com" in url and api_key:
+                zenrows_url = (
+                    f"https://api.zenrows.com/v1/?apikey={api_key}"
+                    f"&url={requests.utils.quote(url, safe='')}"
+                )
+                resp = requests.get(
+                    zenrows_url,
+                    timeout=max(timeout, 30),
+                )
+            else:
+                req_headers = {
+                    **HEADERS,
+                    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+                    "Referer": "https://www.google.com.sa/",
+                }
+                resp = cffi_requests.get(
+                    url,
+                    headers=req_headers,
+                    impersonate="chrome124",
+                    timeout=timeout,
+                    allow_redirects=True,
+                )
+
             resp.raise_for_status()
             return resp.text
         except Exception as e:
