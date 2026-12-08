@@ -180,7 +180,7 @@ def scrape_product(url: str, timeout: int = 15) -> dict:
         price = None
         if "noon.com" in domain:
             price = extract_noon_price(soup)
-            if price is None and "blackbox.com.sa" in domain:
+        if price is None and "blackbox.com.sa" in domain:
             price = extract_blackbox_price(soup)
         if price is None:
             price_meta = soup.find("meta", property="product:price:amount") or soup.find(
