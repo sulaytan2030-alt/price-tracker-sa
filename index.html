@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مراقب أسعار المتاجر السعودية</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Tajawal', sans-serif; background-color: #0f172a; color: #f8fafc; }
+  </style>
+</head>
+<body class="min-h-screen pb-16">
+
+  <!-- الهيدر -->
+  <header class="bg-slate-900 border-b border-slate-800 sticky top-0 z-10">
+    <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <h1 class="text-2xl font-extrabold text-emerald-400">مراقب الأسعار الذكي</h1>
+        <p class="text-xs text-slate-400 mt-0.5">تحديث تلقائي كل 12 ساعة عبر GitHub Actions & Supabase</p>
+      </div>
+      <div class="flex items-center gap-3">
+        <button onclick="loadAllData()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-4 py-2 rounded-xl text-sm font-medium transition border border-slate-700">
+          تحديث البيانات ↻
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 mt-8 space-y-10">
+
+    <!-- بطاقات الملخص -->
+    <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+        <span class="text-slate-400 text-sm">أقل سعر متوفر حالياً</span>
+        <div id="lowest-price-val" class="text-3xl font-extrabold text-emerald-400 mt-2">--</div>
+        <div id="lowest-price-store" class="text-xs text-slate-400 mt-1">جاري التحميل...</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+        <span class="text-slate-400 text-sm">عدد المتاجر المراقبة</span>
+        <div id="active-stores-count" class="text-3xl font-extrabold text-sky-400 mt-2">--</div>
+        <div class="text-xs text-slate-400 mt-1">روابط نشطة في قاعدة البيانات</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+        <span class="text-slate-400 text-sm">آخر تحديث للأسعار</span>
+        <div id="last-updated-val" class="text-xl font-bold text-amber-400 mt-3">--</div>
+        <div class="text-xs text-slate-400 mt-1">بتوقيت السعودية</div>
+      </div>
+    </section>
+
+    <!-- قسم مقارنة الأسعار الحية -->
+    <section>
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-xl font-bold text-white">مقارنة الأسعار الحالية (store_offers)</h2>
+      </div>
+      <div id="offers-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="text-slate-400 text-sm">جاري تحميل العروض...</div>
+      </div>
+    </section>
+
+    <!-- قسم إدارة الروابط -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-6">
+      <h2 class="text-xl font-bold text-white mb-4">إدارة روابط المتابعة (tracked_urls)</h2>
+      
+      <!-- نموذج إضافة رابط جديد -->
+      <form id="add-url-form" class="grid grid-cols-1 md:grid-cols-4 gap-3 mb-6">
+        <input type="text" id="new-product-name" placeholder="اسم المنتج (مثال: iPhone 18 Pro Max)" required
+          class="bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500" />
+        <input type="text" id="new-store-name" placeholder="اسم المتجر (مثال: Jarir)" required
+          class="bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500" />
+        <input type="url" id="new-url" placeholder="رابط المنتج الكامل https://..." required
+          class="bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500" />
+        <button type="submit"
+          class="bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold rounded-xl px-4 py-2.5 text-sm transition">
+          + إضافة رابط للمراقبة
+        </button>
+      </form>
+
+      <!-- جدول الروابط -->
+      <div class="overflow-x-auto">
+        <table class="w-full text-right text-sm">
+          <thead class="text-slate-400 border-b border-slate-800">
+            <tr>
+              <th class="py-3 px-3">المنتج</th>
+              <th class="py-3 px-3">المتجر</th>
+              <th class="py-3 px-3">الرابط</th>
+              <th class="py-3 px-3">الحالة</th>
+              <th class="py-3 px-3">إجراء</th>
+            </tr>
+          </thead>
+          <tbody id="tracked-urls-body" class="divide-y divide-slate-800"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- سجل آخر التحديثات التاريخية -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-6">
+      <h2 class="text-xl font-bold text-white mb-4">آخر قراءات الأسعار المسجلة (price_history)</h2>
+      <div class="overflow-x-auto">
+        <table class="w-full text-right text-sm">
+          <thead class="text-slate-400 border-b border-slate-800">
+            <tr>
+              <th class="py-3 px-3">المتجر / الرابط</th>
+              <th class="py-3 px-3">السعر</th>
+              <th class="py-3 px-3">وقت الرصد</th>
+            </tr>
+          </thead>
+          <tbody id="history-body" class="divide-y divide-slate-800"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // ضع بيانات مشروعك من Supabase هنا (Project Settings -> API)
+    const SUPABASE_URL = "https://YOUR_PROJECT_ID.supabase.co";
+    const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    function formatDate(isoStr) {
+      if (!isoStr) return "--";
+      return new Date(isoStr).toLocaleString("ar-SA", {
+        year: "numeric", month: "short", day: "numeric",
+        hour: "2-digit", minute: "2-digit"
+      });
+    }
+
+    function extractDomain(url) {
+      try { return new URL(url).hostname.replace("www.", ""); } catch { return url; }
+    }
+
+    async function loadOffers() {
+      const { data, error } = await db
+        .from("store_offers")
+        .select("*")
+        .order("latest_price", { ascending: true, nullsFirst: false });
+
+      const grid = document.getElementById("offers-grid");
+      if (error) {
+        grid.innerHTML = `<div class="text-rose-400 text-sm">خطأ في جلب العروض: ${error.message}</div>`;
+        return;
+      }
+
+      const validOffers = (data || []).filter(item => item.latest_price !== null);
+      const minPrice = validOffers.length ? Math.min(...validOffers.map(i => Number(i.latest_price))) : null;
+
+      if (minPrice !== null) {
+        const best = validOffers.find(i => Number(i.latest_price) === minPrice);
+        document.getElementById("lowest-price-val").textContent = `${minPrice.toLocaleString()} SAR`;
+        document.getElementById("lowest-price-store").textContent = `أفضل عرض لدى: ${extractDomain(best.url)}`;
+      }
+
+      if (data && data.length) {
+        const latestTime = data
+          .map(d => d.updated_at || d.last_checked_at || d.created_at)
+          .filter(Boolean)
+          .sort()
+          .reverse()[0];
+        document.getElementById("last-updated-val").textContent = formatDate(latestTime);
+      }
+
+      grid.innerHTML = (data || []).map(offer => {
+        const price = offer.latest_price !== null ? Number(offer.latest_price) : null;
+        const isLowest = price !== null && price === minPrice;
+        return `
+          <div class="bg-slate-900 border ${isLowest ? 'border-emerald-500/70 ring-1 ring-emerald-500/30' : 'border-slate-800'} rounded-2xl p-5 flex flex-col justify-between gap-4">
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-lg bg-slate-800 text-sky-400">
+                  ${extractDomain(offer.url)}
+                </span>
+                ${isLowest ? '<span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-400">أقل سعر 🔥</span>' : ''}
+              </div>
+              <h3 class="text-base font-bold text-slate-100 mt-3 line-clamp-2">
+                ${offer.raw_title || "منتج مراقب"}
+              </h3>
+            </div>
+            <div class="flex items-end justify-between pt-3 border-t border-slate-800/80">
+              <div>
+                <div class="text-xs text-slate-400">السعر الحالي</div>
+                <div class="text-2xl font-extrabold ${isLowest ? 'text-emerald-400' : 'text-white'}">
+                  ${price !== null ? `${price.toLocaleString()} <span class="text-sm font-normal text-slate-400">SAR</span>` : 'غير متوفر'}
+                </div>
+              </div>
+              <a href="${offer.url}" target="_blank" rel="noopener noreferrer"
+                class="bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-slate-200 text-xs font-bold px-4 py-2.5 rounded-xl transition">
+                فتح المتجر ↗
+              </a>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function loadTrackedUrls() {
+      const { data, error } = await db
+        .from("tracked_urls")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      const tbody = document.getElementById("tracked-urls-body");
+      if (error) {
+        tbody.innerHTML = `<tr><td colspan="5" class="py-4 text-rose-400">${error.message}</td></tr>`;
+        return;
+      }
+
+      const activeCount = (data || []).filter(u => u.is_active).length;
+      document.getElementById("active-stores-count").textContent = activeCount;
+
+      tbody.innerHTML = (data || []).map(row => `
+        <tr class="hover:bg-slate-800/40">
+          <td class="py-3 px-3 font-medium text-slate-200">${row.product_name || "-"}</td>
+          <td class="py-3 px-3 text-sky-400">${row.store_name || extractDomain(row.url)}</td>
+          <td class="py-3 px-3 max-w-xs truncate text-slate-400" dir="ltr">
+            <a href="${row.url}" target="_blank" class="hover:underline">${row.url}</a>
+          </td>
+          <td class="py-3 px-3">
+            <button onclick="toggleUrlStatus('${row.id}', ${!row.is_active})"
+              class="px-2.5 py-1 rounded-lg text-xs font-bold ${row.is_active ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-700 text-slate-400'}">
+              ${row.is_active ? 'نشط' : 'متوقف'}
+            </button>
+          </td>
+          <td class="py-3 px-3">
+            <button onclick="deleteUrl('${row.id}')" class="text-rose-400 hover:text-rose-300 text-xs font-bold">
+              حذف
+            </button>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    async function loadHistory() {
+      const { data, error } = await db
+        .from("price_history")
+        .select("*")
+        .order("recorded_at", { ascending: false })
+        .limit(15);
+
+      const tbody = document.getElementById("history-body");
+      if (error) {
+        tbody.innerHTML = `<tr><td colspan="3" class="py-4 text-rose-400">${error.message}</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = (data || []).map(item => `
+        <tr class="hover:bg-slate-800/40">
+          <td class="py-3 px-3 text-slate-300">${item.store_domain || extractDomain(item.url || "")}</td>
+          <td class="py-3 px-3 font-bold text-emerald-400">${item.price ? `${Number(item.price).toLocaleString()} SAR` : "--"}</td>
+          <td class="py-3 px-3 text-slate-400 text-xs">${formatDate(item.recorded_at || item.created_at)}</td>
+        </tr>
+      `).join("");
+    }
+
+    document.getElementById("add-url-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const product_name = document.getElementById("new-product-name").value.trim();
+      const store_name = document.getElementById("new-store-name").value.trim();
+      const url = document.getElementById("new-url").value.trim();
+
+      const { error } = await db.from("tracked_urls").insert([{ product_name, store_name, url, is_active: true }]);
+      if (error) {
+        alert("تعذرت الإضافة: " + error.message);
+        return;
+      }
+      e.target.reset();
+      loadTrackedUrls();
+    });
+
+    async function toggleUrlStatus(id, newState) {
+      await db.from("tracked_urls").update({ is_active: newState }).eq("id", id);
+      loadTrackedUrls();
+    }
+
+    async function deleteUrl(id) {
+      if (!confirm("هل تريد حذف هذا الرابط من المراقبة؟")) return;
+      await db.from("tracked_urls").delete().eq("id", id);
+      loadTrackedUrls();
+    }
+
+    function loadAllData() {
+      loadOffers();
+      loadTrackedUrls();
+      loadHistory();
+    }
+
+    loadAllData();
+  </script>
+</body>
+</html>
