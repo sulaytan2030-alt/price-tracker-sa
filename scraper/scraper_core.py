@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 import json
+import os
 import re
 import time
 from urllib.parse import urlparse
@@ -38,19 +39,28 @@ def parse_price_value(raw_val: str | None) -> float | None:
 
 
 def fetch_html(url: str, timeout: int = 20, retries: int = 2) -> str:
+    api_key = os.getenv("SCRAPER_API_KEY", "").strip()
+    target_url = url
     req_headers = {
         **HEADERS,
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
         "Referer": "https://www.google.com.sa/",
     }
+
+    if "noon.com" in url and api_key:
+        target_url = (
+            f"https://api.zenrows.com/v1/?apikey={api_key}"
+            f"&url={requests.utils.quote(url, safe='')}&premium_proxy=true&proxy_country=sa"
+        )
+
     last_err = None
     for attempt in range(1, retries + 1):
         try:
             resp = cffi_requests.get(
-                url,
+                target_url,
                 headers=req_headers,
                 impersonate="chrome124",
-                timeout=max(timeout, 25) if "noon.com" in url else timeout,
+                timeout=max(timeout, 30) if "noon.com" in url else timeout,
                 allow_redirects=True,
             )
             resp.raise_for_status()
