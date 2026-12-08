@@ -1,7 +1,10 @@
-﻿from datetime import datetime, timezone
+from datetime import datetime, timezone
+import json
 import re
+import time
 from urllib.parse import urlparse
 from bs4 import BeautifulSoup
+from curl_cffi import requests as cffi_requests
 import requests
 
 HEADERS = {
@@ -15,87 +18,150 @@ HEADERS = {
 
 
 def detect_platform(html: str) -> str:
-  html_lower = html.lower()
-  if "salla.sa" in html_lower or "cdn.salla.sa" in html_lower:
-    return "Salla"
-  if "zid.sa" in html_lower or "media.zid.store" in html_lower:
-    return "Zid"
-  return "Unknown"
+    html_lower = html.lower()
+    if "salla.sa" in html_lower or "cdn.salla.sa" in html_lower:
+        return "Salla"
+    if "zid.sa" in html_lower or "media.zid.store" in html_lower:
+        return "Zid"
+    return "Unknown"
 
 
 def parse_price_value(raw_val: str | None) -> float | None:
-  if not raw_val:
+    if not raw_val:
+        return None
+    cleaned = raw_val.replace(",", "").strip()
+    match = re.search(r"\d+(?:\.\d+)?", cleaned)
+    if not match:
+        return None
+    val = float(match.group(0))
+    return val if val > 0 else None
+
+
+def fetch_html(url: str, timeout: int = 20, retries: int = 2) -> str:
+    req_headers = {
+        **HEADERS,
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+        "Referer": "https://www.google.com.sa/",
+    }
+    last_err = None
+    for attempt in range(1, retries + 1):
+        try:
+            resp = cffi_requests.get(
+                url,
+                headers=req_headers,
+                impersonate="chrome124",
+                timeout=max(timeout, 25) if "noon.com" in url else timeout,
+                allow_redirects=True,
+            )
+            resp.raise_for_status()
+            return resp.text
+        except Exception as e:
+            last_err = e
+            if attempt < retries:
+                time.sleep(2)
+    raise last_err
+
+
+def extract_noon_price(soup: BeautifulSoup) -> float | None:
+    next_script = soup.find("script", id="__NEXT_DATA__")
+    if next_script and next_script.string:
+        try:
+            data = json.loads(next_script.string)
+            text_dump = json.dumps(data)
+            for pattern in (
+                r'"sale_price"\s*:\s*([0-9]+(?:\.[0-9]+)?)',
+                r'"price"\s*:\s*([0-9]+(?:\.[0-9]+)?)',
+            ):
+                match = re.search(pattern, text_dump)
+                if match:
+                    val = float(match.group(1))
+                    if val > 50:
+                        return val
+        except Exception:
+            pass
+
+    for script in soup.find_all("script", type="application/ld+json"):
+        try:
+            data = json.loads(script.string or "")
+            items = data if isinstance(data, list) else [data]
+            for item in items:
+                offers = item.get("offers")
+                if isinstance(offers, dict) and offers.get("price") is not None:
+                    val = parse_price_value(str(offers["price"]))
+                    if val:
+                        return val
+                if isinstance(offers, list) and offers and offers[0].get("price") is not None:
+                    val = parse_price_value(str(offers[0]["price"]))
+                    if val:
+                        return val
+        except Exception:
+            pass
+
     return None
-  cleaned = raw_val.replace(",", "").strip()
-  match = re.search(r"\d+(?:\.\d+)?", cleaned)
-  if not match:
-    return None
-  val = float(match.group(0))
-  return val if val > 0 else None
 
 
 def scrape_product(url: str, timeout: int = 15) -> dict:
-  domain = urlparse(url).netloc.replace("www.", "")
-  result = {
-      "store_domain": domain,
-      "platform": "Unknown",
-      "title": None,
-      "price": None,
-      "currency": "SAR",
-      "url": url,
-      "scraped_at": datetime.now(timezone.utc).isoformat(),
-      "status": "ok",
-      "error": None,
-  }
+    domain = urlparse(url).netloc.replace("www.", "")
+    result = {
+        "store_domain": domain,
+        "platform": "Unknown",
+        "title": None,
+        "price": None,
+        "currency": "SAR",
+        "url": url,
+        "scraped_at": datetime.now(timezone.utc).isoformat(),
+        "status": "ok",
+        "error": None,
+    }
 
-  try:
-    response = requests.get(url, headers=HEADERS, timeout=timeout)
-    response.raise_for_status()
-    result["url"] = response.url
+    try:
+        html = fetch_html(url, timeout=timeout, retries=2)
+        soup = BeautifulSoup(html, "html.parser")
+        result["platform"] = detect_platform(html)
 
-    html = response.text
-    soup = BeautifulSoup(html, "html.parser")
-    result["platform"] = detect_platform(html)
+        # 1. استخراج العنوان
+        og_title = soup.find("meta", property="og:title")
+        page_title = soup.find("title")
+        if og_title and og_title.get("content"):
+            result["title"] = og_title["content"].strip()
+        elif page_title and page_title.text:
+            result["title"] = page_title.text.strip()
 
-    # 1. استخراج العنوان
-    og_title = soup.find("meta", property="og:title")
-    page_title = soup.find("title")
-    if og_title and og_title.get("content"):
-      result["title"] = og_title["content"].strip()
-    elif page_title and page_title.text:
-      result["title"] = page_title.text.strip()
+        # 2. استخراج السعر
+        price = None
+        if "noon.com" in domain:
+            price = extract_noon_price(soup)
 
-    # 2. استخراج السعر من Meta أولاً
-    price_meta = soup.find("meta", property="product:price:amount") or soup.find(
-        "meta", attrs={"name": "twitter:data1"}
-    )
-    price = (
-        parse_price_value(price_meta["content"])
-        if price_meta and price_meta.get("content")
-        else None
-    )
+        if price is None:
+            price_meta = soup.find("meta", property="product:price:amount") or soup.find(
+                "meta", attrs={"name": "twitter:data1"}
+            )
+            price = (
+                parse_price_value(price_meta["content"])
+                if price_meta and price_meta.get("content")
+                else None
+            )
 
-    # 3. بديل احتياطي من النص الظاهر إذا لم يوجد في Meta
-    if price is None:
-      visible_text = soup.get_text(" ", strip=True)
-      matches = re.findall(r"(\d[\d,\.]*)\s*(?:ر\.س|SAR|ريال)", visible_text)
-      for m in matches:
-        candidate = parse_price_value(m)
-        if candidate is not None:
-          price = candidate
-          break
+        if price is None:
+            visible_text = soup.get_text(" ", strip=True)
+            matches = re.findall(r"\d+(?:,\d{3})*(?:\.\d+)?\s*(?:ر\.س|SAR|ريال)", visible_text)
+            for m in matches:
+                candidate = parse_price_value(m)
+                if candidate is not None:
+                    price = candidate
+                    break
 
-    result["price"] = price
+        result["price"] = price
 
-  except Exception as exc:
-    result["status"] = "error"
-    result["error"] = str(exc)
+    except Exception as exc:
+        result["status"] = "error"
+        result["error"] = str(exc)
 
-  return result
+    return result
 
 
 if __name__ == "__main__":
-  test_url = input("أدخل رابط صفحة منتج: ").strip()
-  data = scrape_product(test_url)
-  for k, v in data.items():
-    print(f"{k}: {v}")
+    test_url = input("أدخل رابط منتج: ").strip()
+    data = scrape_product(test_url)
+    for k, v in data.items():
+        print(f"{k}: {v}")
