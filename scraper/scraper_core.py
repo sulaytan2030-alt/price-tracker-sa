@@ -44,7 +44,7 @@ def fetch_html(url: str, timeout: int = 20, retries: int = 2) -> str:
 
     for attempt in range(1, retries + 1):
         try:
-           if ("noon.com" in url or "jarir.com" in url) and api_key:
+            if ("noon.com" in url or "jarir.com" in url) and api_key:
                 zenrows_url = (
                     f"https://api.zenrows.com/v1/?apikey={api_key}"
                     f"&url={requests.utils.quote(url, safe='')}"
