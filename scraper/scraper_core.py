@@ -113,7 +113,42 @@ def extract_noon_price(soup: BeautifulSoup) -> float | None:
 
     return None
 
+def extract_blackbox_price(soup: BeautifulSoup) -> float | None:
+    for script in soup.find_all("script", type="application/ld+json"):
+        try:
+            data = json.loads(script.string or "")
+            items = data if isinstance(data, list) else [data]
+            for item in items:
+                offers = item.get("offers")
+                if isinstance(offers, dict) and offers.get("price") is not None:
+                    val = parse_price_value(str(offers["price"]))
+                    if val:
+                        return val
+                if isinstance(offers, list) and offers and offers[0].get("price") is not None:
+                    val = parse_price_value(str(offers[0]["price"]))
+                    if val:
+                        return val
+        except Exception:
+            pass
 
+    visible_text = soup.get_text(" ", strip=True)
+    promo_match = re.search(
+        r"(\d{1,3}(?:,\d{3})*(?:\.\d+)?)\s*(?:\d{1,3}(?:,\d{3})*(?:\.\d+)?)\s*خصم",
+        visible_text,
+    )
+    if promo_match:
+        val = parse_price_value(promo_match.group(1))
+        if val:
+            return val
+
+    candidates = re.findall(r"\b\d{1,3}(?:,\d{3})+(?:\.\d+)?\b", visible_text)
+    for c in candidates:
+        val = parse_price_value(c)
+        if val and 500 <= val <= 50000:
+            return val
+
+    return None
+    
 def scrape_product(url: str, timeout: int = 15) -> dict:
     domain = urlparse(url).netloc.replace("www.", "")
     result = {
@@ -145,7 +180,8 @@ def scrape_product(url: str, timeout: int = 15) -> dict:
         price = None
         if "noon.com" in domain:
             price = extract_noon_price(soup)
-
+            if price is None and "blackbox.com.sa" in domain:
+            price = extract_blackbox_price(soup)
         if price is None:
             price_meta = soup.find("meta", property="product:price:amount") or soup.find(
                 "meta", attrs={"name": "twitter:data1"}
