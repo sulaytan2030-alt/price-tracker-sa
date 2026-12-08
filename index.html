@@ -235,7 +235,6 @@
       const { data, error } = await db
         .from("price_history")
         .select("*")
-        .order("recorded_at", { ascending: false })
         .limit(15);
 
       const tbody = document.getElementById("history-body");
@@ -244,11 +243,17 @@
         return;
       }
 
-      tbody.innerHTML = (data || []).map(item => `
+      const sorted = (data || []).sort((a, b) => {
+        const da = new Date(a.checked_at || a.recorded_at || a.created_at || 0);
+        const dbDate = new Date(b.checked_at || b.recorded_at || b.created_at || 0);
+        return dbDate - da;
+      });
+
+      tbody.innerHTML = sorted.map(item => `
         <tr class="hover:bg-slate-800/40">
           <td class="py-3 px-3 text-slate-300">${item.store_domain || extractDomain(item.url || "")}</td>
           <td class="py-3 px-3 font-bold text-emerald-400">${item.price ? `${Number(item.price).toLocaleString()} SAR` : "--"}</td>
-          <td class="py-3 px-3 text-slate-400 text-xs">${formatDate(item.recorded_at || item.created_at)}</td>
+          <td class="py-3 px-3 text-slate-400 text-xs">${formatDate(item.checked_at || item.recorded_at || item.created_at)}</td>
         </tr>
       `).join("");
     }
