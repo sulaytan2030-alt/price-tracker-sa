@@ -5,8 +5,9 @@ from scraper_core import scrape_product
 
 URLS = [
     "https://iblackstores.com/ngjxvxb",
-    "https://www.noon.com/saudi-ar/iphone-18-pro-256gb-esim-only-burgundy-5g-with-facetime-international-version/N70432441V/p/",
     "https://www.almanea.sa/product/apple-iphone-18-pro-max-256gb-12gb-ram-5g-burgundy-international-version-p-170111802030092",
+    "https://www.jarir.com/apple-iphone-18-pro-max-smartphones-689710.html",
+    "https://www.blackbox.com.sa/product/apple-iphone-18-pro-max-6.9-inches-256-gb-5-g-burgundy-mjx-74-ah-p-1711112621000002",
 ]
 
 
