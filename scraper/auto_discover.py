@@ -123,8 +123,15 @@ def search_google_via_zenrows(query_text: str) -> list[dict]:
         seen_stores = {item["store_name"] for item in discovered}
         raw_store_hits = 0
         for u in candidate_urls:
-            parsed_u = urlparse(u)
-            if "google." in parsed_u.netloc.lower():
+            if not u.startswith(("http://", "https://")):
+                continue
+            try:
+                parsed_u = urlparse(u)
+                host = (parsed_u.netloc or "").lower()
+            except ValueError:
+                continue
+
+            if not host or "." not in host or "google." in host:
                 continue
 
             path = parsed_u.path.strip("/")
@@ -149,7 +156,6 @@ def search_google_via_zenrows(query_text: str) -> list[dict]:
                 "url": u,
                 "is_active": True,
             })
-
         print(f"   Query '{q[:45]}...' -> store hits: {raw_store_hits}, kept: {len(discovered)}")
         
 
