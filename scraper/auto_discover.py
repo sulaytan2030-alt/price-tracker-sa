@@ -1,200 +1,320 @@
 import os
 import re
-from datetime import datetime, timezone
-from urllib.parse import quote_plus, urlparse, parse_qs, unquote
-import requests
-from bs4 import BeautifulSoup
-from supabase import create_client
+import json
+import hashlib
+from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import urlparse
+import httpx
+from supabase import Client, create_client
 
-RAW_URL = os.environ["SUPABASE_URL"].strip()
-# استخراج الدومين الأساسي فقط حتى لو كان في الـ Secret مسار إضافي
-parsed_sb = urlparse(RAW_URL)
-SUPABASE_URL = f"{parsed_sb.scheme}://{parsed_sb.netloc}"
-SUPABASE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"].strip()
-ZENROWS_API_KEY = os.environ["ZENROWS_API_KEY"].strip()
+SUPABASE_URL = os.environ["SUPABASE_URL"]
+SUPABASE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or os.environ["SUPABASE_KEY"]
+ZENROWS_API_KEY = os.environ.get("ZENROWS_API_KEY", "")
 
-print(f"Connecting to Supabase: {SUPABASE_URL}")
-supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
+db: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
-TARGET_STORES = {
-    "jarir.com": "Jarir",
-    "extra.com": "eXtra",
-    "almanea.sa": "Almanea",
-    "blackbox.com.sa": "BlackBox",
-    "iblackstores.com": "iBlackStores",
-    "noon.com": "Noon",
-    "amazon.sa": "Amazon SA",
+ALLOWED_STORES = {
+    "jarir.com",
+    "extra.com",
+    "almanea.com",
+    "blackbox.com.sa",
+    "noon.com",
+    "amazon.sa",
+    "danube.sa",
+    "tamimimarkets.com",
+    "carrefourksa.com",
+    "panda.com.sa",
 }
 
-EXCLUDE_KEYWORDS = [
-    "case", "cover", "screen protector", "charger", "cable", "adapter",
-    "كفر", "حماية", "شاحن", "كيبل", "سلك", "غلاف", "ستيكر", "حامل",
-    "/category/", "/categories/", "/search?", "/brand/", "/collection/"
-]
 
-FALLBACK_QUERIES = [
-    "iPhone 18 Pro Max 256GB",
-]
-
-
-def clean_google_url(href: str) -> str | None:
-    if not href:
-        return None
-    if href.startswith("/url?"):
-        parsed = parse_qs(urlparse(href).query)
-        q = parsed.get("q", [None])[0]
-        return unquote(q) if q else None
-    if href.startswith("http"):
-        return href
-    return None
-
-
-def match_target_store(url: str) -> str | None:
+def normalize_domain(url: str) -> str:
     try:
-        domain = urlparse(url).netloc.lower().replace("www.", "")
-        for store_domain, store_name in TARGET_STORES.items():
-            if domain == store_domain or domain.endswith("." + store_domain):
-                return store_name
+        host = urlparse(url).netloc.lower()
+        return host[4:] if host.startswith("www.") else host
     except Exception:
-        pass
-    return None
+        return ""
 
 
-def is_valid_product_link(url: str, title: str, query_text: str) -> bool:
-    combined = f"{url} {title}".lower()
-    if any(bad in combined for bad in EXCLUDE_KEYWORDS):
-        return False
+def clean_price(value: Any) -> Optional[float]:
+    if value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return float(value) if value > 0 else None
+    text = str(value).replace(",", "")
+    match = re.search(r"(\d+(?:\.\d{1,2})?)", text)
+    if not match:
+        return None
+    price = float(match.group(1))
+    return price if price > 0 else None
 
-    tokens = [t.lower() for t in re.findall(r"[a-zA-Z0-9\u0600-\u06FF]+", query_text) if len(t) >= 2]
-    if not tokens:
-        return True
-    matched = sum(1 for t in tokens if t in combined)
-    return matched >= max(1, int(len(tokens) * 0.6))
 
+def parse_product_specs(title: str, default_brand: Optional[str] = None) -> Dict[str, Optional[str]]:
+    raw = title.strip()
+    lower = raw.lower()
 
-def search_google_via_zenrows(query_text: str) -> list[dict]:
-    discovered = []
-    seen_urls = set()
-    seen_stores = set()
-
-    queries_to_try = [
-        f"{query_text} جرير اكسترا",
-        f"{query_text} المنيع بلاك بوكس",
-        f"{query_text} نون امازون",
-        f"{query_text} سعر السعودية",
-        f"{query_text} price KSA",
+    # 1. تحديد الماركة
+    brands_map = [
+        ("Apple", [r"\bapple\b", r"\biphone\b", r"\bipad\b", r"\bmacbook\b", r"أبل", r"آيفون", r"ايفون", r"آيباد"]),
+        ("Samsung", [r"\bsamsung\b", r"\bgalaxy\b", r"سامسونج", r"جالكسي"]),
+        ("Huawei", [r"\bhuawei\b", r"هواوي"]),
+        ("Xiaomi", [r"\bxiaomi\b", r"\bredmi\b", r"\bpoco\b", r"شاومي", r"ريدمي"]),
+        ("Sony", [r"\bsony\b", r"\bplaystation\b", r"\bps5\b", r"سوني"]),
+        ("LG", [r"\blg\b", r"إل جي", r"ال جي"]),
+        ("Dyson", [r"\bdyson\b", r"دايسون"]),
+        ("Nadec", [r"\bnadec\b", r"نادك"]),
+        ("Almarai", [r"\balmarai\b", r"المراعي"]),
     ]
 
-    for q in queries_to_try:
-        google_url = f"https://www.google.com/search?q={quote_plus(q)}&hl=ar&num=20"
-        param_variants = [
-            {"apikey": ZENROWS_API_KEY, "url": google_url, "js_render": "true", "premium_proxy": "true"},
-            {"apikey": ZENROWS_API_KEY, "url": google_url, "premium_proxy": "true"},
-            {"apikey": ZENROWS_API_KEY, "url": google_url},
-        ]
+    detected_brand = default_brand.strip() if default_brand else None
+    for brand_label, patterns in brands_map:
+        if any(re.search(pat, lower) for pat in patterns):
+            detected_brand = brand_label
+            break
+    if not detected_brand:
+        detected_brand = "General"
 
-        resp = None
-        for params in param_variants:
-            try:
-                r = requests.get("https://api.zenrows.com/v1/", params=params, timeout=60)
-                if r.status_code == 200 and len(r.text) > 1000:
-                    resp = r
-                    break
-            except Exception:
-                continue
+    # 2. استخراج السعة التخزينية أو الحجم (مثل 128GB, 256GB, 1TB)
+    storage_match = re.search(
+        r"\b(32|64|128|256|512)\s*(gb|جيجا)\b|\b(1|2|4)\s*(tb|تيرا)\b",
+        lower,
+    )
+    storage = None
+    if storage_match:
+        val = (storage_match.group(1) or storage_match.group(3) or "").strip()
+        unit = (storage_match.group(2) or storage_match.group(4) or "").lower()
+        unit_norm = "TB" if unit in ("tb", "تيرا") else "GB"
+        storage = f"{val}{unit_norm}"
 
-        if resp is None:
-            continue
+    # 3. استخراج اللون إن وُجد
+    colors_map = {
+        "Black": [r"\bblack\b", r"أسود", r"اسود", r"ميدنايت", r"midnight"],
+        "White": [r"\bwhite\b", r"أبيض", r"ابيض", r"ستارلايت", r"starlight"],
+        "Blue": [r"\bblue\b", r"أزرق", r"ازرق"],
+        "Titanium": [r"\btitanium\b", r"تيتانيوم"],
+        "Burgundy": [r"\bburgundy\b", r"\bred\b", r"عنابي", r"أحمر", r"احمر"],
+        "Silver": [r"\bsilver\b", r"فضي"],
+        "Gold": [r"\bgold\b", r"ذهبي"],
+    }
+    color = None
+    for color_label, patterns in colors_map.items():
+        if any(re.search(pat, lower) for pat in patterns):
+            color = color_label
+            break
 
-        soup = BeautifulSoup(resp.text, "html.parser")
-        candidate_urls = set()
+    # 4. استخراج السلسلة والموديل (مثال: iPhone 18 Pro Max / iPhone 17 / Galaxy S25 Ultra)
+    series = None
+    model_name = raw
 
-        # 1) من وسوم الروابط <a>
-        for a in soup.select("a[href]"):
-            u = clean_google_url(a.get("href", ""))
-            if u and u.startswith("http"):
-                candidate_urls.add(u.split("#")[0])
+    iphone_match = re.search(
+        r"(?:iphone|آيفون|ايفون)\s*(\d+(?:\s*(?:pro\s*max|pro|plus|mini|air))?)",
+        lower,
+    )
+    if iphone_match:
+        num_part = re.sub(r"\s+", " ", iphone_match.group(1)).strip().title()
+        series = f"iPhone {re.match(r'\d+', num_part).group(0)}" if re.match(r"\d+", num_part) else "iPhone"
+        model_name = f"iPhone {num_part}".strip()
+    else:
+        galaxy_match = re.search(
+            r"(?:galaxy\s*[sa]\d+|جالكسي\s*[sa]\d+)(?:\s*(?:ultra|plus|\+|fe))?",
+            lower,
+        )
+        if galaxy_match:
+            clean_m = re.sub(r"جالكسي", "Galaxy", galaxy_match.group(0), flags=re.IGNORECASE)
+            clean_m = re.sub(r"\s+", " ", clean_m).strip().title()
+            series = clean_m
+            model_name = clean_m
 
-        # 2) من كامل النص/HTML عبر Regex لالتقاط أي رابط متجر مخفي أو مشفر جزئياً
-        for match in re.findall(r"https?://[^\s\"'<>\\)]+", resp.text):
-            cleaned = unquote(match).split("&sa=")[0].split("#")[0].rstrip("\\")
-            if cleaned.startswith("http"):
-                candidate_urls.add(cleaned)
+    # 5. بناء مفتاح مواصفات صارم يمنع دمج المواصفات المختلفة
+    key_payload = json.dumps(
+        {
+            "brand": detected_brand.lower(),
+            "model": model_name.lower(),
+            "storage": (storage or "").lower(),
+            "color": (color or "").lower(),
+        },
+        sort_keys=True,
+    )
+    specs_key = hashlib.sha256(key_payload.encode("utf-8")).hexdigest()[:20]
 
-        seen_stores = {item["store_name"] for item in discovered}
-        raw_store_hits = 0
-        for u in candidate_urls:
-            if not u.startswith(("http://", "https://")):
-                continue
-            try:
-                parsed_u = urlparse(u)
-                host = (parsed_u.netloc or "").lower()
-            except ValueError:
-                continue
-
-            if not host or "." not in host or "google." in host:
-                continue
-
-            path = parsed_u.path.strip("/")
-            if not path or path in ["saudi-ar", "saudi-en", "ar", "en", "sa-ar", "sa-en"]:
-                continue
-
-            store_name = match_target_store(u)
-            if not store_name:
-                continue
-
-            raw_store_hits += 1
-            if u in seen_urls or store_name in seen_stores:
-                continue
-            if any(bad in u.lower() for bad in EXCLUDE_KEYWORDS):
-                continue
-
-            seen_urls.add(u)
-            seen_stores.add(store_name)
-            discovered.append({
-                "product_name": query_text,
-                "store_name": store_name,
-                "url": u,
-                "is_active": True,
-            })
-        print(f"   Query '{q[:45]}...' -> store hits: {raw_store_hits}, kept: {len(discovered)}")
-        
-
-    return discovered
+    return {
+        "brand": detected_brand,
+        "series": series,
+        "model_name": model_name,
+        "storage": storage,
+        "color": color,
+        "specs_key": specs_key,
+    }
 
 
-def get_queries() -> list[dict]:
+def get_or_create_product(
+    category: str,
+    parsed_specs: Dict[str, Optional[str]],
+    image_url: Optional[str] = None,
+) -> str:
+    existing = (
+        db.table("products")
+        .select("id, image_url")
+        .eq("specs_key", parsed_specs["specs_key"])
+        .limit(1)
+        .execute()
+    )
+    if existing.data:
+        prod_row = existing.data[0]
+        if image_url and not prod_row.get("image_url"):
+            db.table("products").update({"image_url": image_url}).eq("id", prod_row["id"]).execute()
+        return prod_row["id"]
+
+    inserted = (
+        db.table("products")
+        .insert(
+            {
+                "category": category or "mobiles",
+                "brand": parsed_specs["brand"],
+                "series": parsed_specs["series"],
+                "model_name": parsed_specs["model_name"],
+                "storage": parsed_specs["storage"],
+                "color": parsed_specs["color"],
+                "specs_key": parsed_specs["specs_key"],
+                "image_url": image_url,
+            }
+        )
+        .execute()
+    )
+    return inserted.data[0]["id"]
+
+
+def upsert_offer(
+    product_id: str,
+    category: str,
+    offer: Dict[str, Any],
+) -> None:
+    domain = normalize_domain(offer["product_url"])
+    if not domain:
+        return
+
+    new_price = clean_price(offer.get("price"))
+    existing = (
+        db.table("store_offers")
+        .select("id, latest_price")
+        .eq("product_url", offer["product_url"])
+        .limit(1)
+        .execute()
+    )
+
+    if existing.data:
+        row = existing.data[0]
+        old_price = clean_price(row.get("latest_price"))
+        payload: Dict[str, Any] = {
+            "product_id": product_id,
+            "category": category or "mobiles",
+            "store_domain": domain,
+            "platform": offer.get("platform") or domain,
+            "raw_title": offer["raw_title"],
+        }
+        if new_price is not None:
+            payload["latest_price"] = new_price
+            if old_price is not None and old_price != new_price:
+                payload["previous_price"] = old_price
+        db.table("store_offers").update(payload).eq("id", row["id"]).execute()
+    else:
+        db.table("store_offers").insert(
+            {
+                "product_id": product_id,
+                "category": category or "mobiles",
+                "product_url": offer["product_url"],
+                "store_domain": domain,
+                "platform": offer.get("platform") or domain,
+                "raw_title": offer["raw_title"],
+                "latest_price": new_price,
+            }
+        ).execute()
+
+
+def fetch_candidates_via_zenrows(query_text: str) -> List[Dict[str, Any]]:
+    if not ZENROWS_API_KEY:
+        return []
+    search_url = f"https://www.google.com/search?q={httpx.QueryParams({'q': f'{query_text} سعر السعودية'})['q']}&hl=ar&gl=sa"
     try:
-        res = supabase.table("search_queries").select("*").eq("is_active", True).execute()
-        if res.data:
-            return res.data
-    except Exception as e:
-        print(f"Warning reading search_queries ({e}), using fallback queries.")
+        with httpx.Client(timeout=25.0, follow_redirects=True) as client:
+            resp = client.get(
+                "https://api.zenrows.com/v1/",
+                params={
+                    "apikey": ZENROWS_API_KEY,
+                    "url": search_url,
+                    "js_render": "true",
+                    "premium_proxy": "true",
+                },
+            )
+            if resp.status_code != 200:
+                return []
+            html = resp.text
+    except Exception:
+        return []
 
-    return [{"id": None, "query_text": q} for q in FALLBACK_QUERIES]
+    links = re.findall(r'href=["\'](https?://[^"\']+)["\']', html)
+    results: List[Dict[str, Any]] = []
+    seen_urls = set()
+
+    for url in links:
+        domain = normalize_domain(url)
+        if not domain or domain not in ALLOWED_STORES:
+            continue
+        if any(bad in url.lower() for bad in ["google.", "youtube.", "/search", "/cart", "/login"]):
+            continue
+        if url in seen_urls:
+            continue
+        seen_urls.add(url)
+
+        slug = urlparse(url).path.strip("/").split("/")[-1]
+        readable_title = re.sub(r"[-_]+", " ", slug).strip() or f"{query_text} - {domain}"
+        results.append(
+            {
+                "raw_title": readable_title[:180],
+                "product_url": url,
+                "platform": domain,
+                "price": None,
+                "image_url": None,
+            }
+        )
+        if len(results) >= 15:
+            break
+
+    return results
 
 
-def main():
-    queries = get_queries()
-    print(f"Found {len(queries)} search queries to scan.")
+def run_discovery() -> None:
+    queries_resp = (
+        db.table("search_queries")
+        .select("*")
+        .eq("is_active", True)
+        .execute()
+    )
+    queries = queries_resp.data or []
+    if not queries:
+        print("لا توجد كلمات بحث نشطة في search_queries.")
+        return
 
-    for q in queries:
-        q_id = q.get("id")
-        q_text = q["query_text"]
-        print(f"Scanning Google SA for: {q_text}")
-        try:
-            links = search_google_via_zenrows(q_text)
-            print(f" -> Discovered {len(links)} valid store links.")
-            for item in links:
-                supabase.table("tracked_urls").upsert(item, on_conflict="url").execute()
+    for q_row in queries:
+        query_text = (q_row.get("query_text") or "").strip()
+        if not query_text:
+            continue
+        category = (q_row.get("category") or "mobiles").strip()
+        default_brand = q_row.get("brand")
 
-            if q_id:
-                supabase.table("search_queries").update({
-                    "last_scanned_at": datetime.now(timezone.utc).isoformat()
-                }).eq("id", q_id).execute()
-        except Exception as e:
-            print(f"Error scanning '{q_text}': {e}")
+        print(f"جاري البحث عن: {query_text} | القسم: {category}")
+        candidates = fetch_candidates_via_zenrows(query_text)
+
+        for item in candidates:
+            specs = parse_product_specs(item["raw_title"], default_brand=default_brand)
+            product_id = get_or_create_product(
+                category=category,
+                parsed_specs=specs,
+                image_url=item.get("image_url"),
+            )
+            upsert_offer(product_id=product_id, category=category, offer=item)
+
+    print("اكتملت دورة الاكتشاف والربط الهرمي بنجاح.")
 
 
 if __name__ == "__main__":
-    main()
+    run_discovery()
