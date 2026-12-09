@@ -75,57 +75,69 @@ def is_valid_product_link(url: str, title: str, query_text: str) -> bool:
 def search_google_via_zenrows(query_text: str) -> list[dict]:
     top_stores = ["jarir.com", "extra.com", "almanea.sa", "blackbox.com.sa", "iblackstores.com", "noon.com"]
     sites_filter = " OR ".join([f"site:{d}" for d in top_stores])
-    full_query = f"{query_text} ({sites_filter})"
-    google_url = f"https://www.google.com/search?q={quote_plus(full_query)}&hl=ar&num=15"
-
-    param_variants = [
-        {"apikey": ZENROWS_API_KEY, "url": google_url, "premium_proxy": "true", "js_render": "true"},
-        {"apikey": ZENROWS_API_KEY, "url": google_url, "premium_proxy": "true"},
-        {"apikey": ZENROWS_API_KEY, "url": google_url},
+    queries_to_try = [
+        f"{query_text} ({sites_filter})",
+        f"{query_text} السعودية سعر",
     ]
 
-    resp = None
-    last_err = None
-    for params in param_variants:
-        try:
-            r = requests.get("https://api.zenrows.com/v1/", params=params, timeout=60)
-            if r.status_code == 200:
-                resp = r
-                break
-            last_err = f"HTTP {r.status_code}: {r.text[:160]}"
-        except Exception as e:
-            last_err = str(e)
-
-    if resp is None:
-        raise RuntimeError(f"ZenRows search failed across variants -> {last_err}")
-
-    soup = BeautifulSoup(resp.text, "html.parser")
     discovered = []
     seen_urls = set()
 
-    for a in soup.select("a[href]"):
-        raw_href = a.get("href", "")
-        clean_url = clean_google_url(raw_href)
-        if not clean_url or clean_url in seen_urls:
-            continue
-        if "google." in urlparse(clean_url).netloc:
+    for q in queries_to_try:
+        google_url = f"https://www.google.com/search?q={quote_plus(q)}&hl=ar&num=20"
+        param_variants = [
+            {"apikey": ZENROWS_API_KEY, "url": google_url, "premium_proxy": "true", "js_render": "true"},
+            {"apikey": ZENROWS_API_KEY, "url": google_url, "premium_proxy": "true"},
+            {"apikey": ZENROWS_API_KEY, "url": google_url},
+        ]
+
+        resp = None
+        for params in param_variants:
+            try:
+                r = requests.get("https://api.zenrows.com/v1/", params=params, timeout=60)
+                if r.status_code == 200 and len(r.text) > 1000:
+                    resp = r
+                    break
+            except Exception:
+                continue
+
+        if resp is None:
             continue
 
-        store_name = match_target_store(clean_url)
-        if not store_name:
-            continue
+        soup = BeautifulSoup(resp.text, "html.parser")
+        raw_store_hits = 0
 
-        title_text = a.get_text(" ", strip=True)
-        if not is_valid_product_link(clean_url, title_text, query_text):
-            continue
+        for a in soup.select("a[href]"):
+            raw_href = a.get("href", "")
+            clean_url = clean_google_url(raw_href)
+            if not clean_url or clean_url in seen_urls:
+                continue
+            if "google." in urlparse(clean_url).netloc:
+                continue
 
-        seen_urls.add(clean_url)
-        discovered.append({
-            "product_name": query_text,
-            "store_name": store_name,
-            "url": clean_url.split("#")[0],
-            "is_active": True,
-        })
+            store_name = match_target_store(clean_url)
+            if not store_name:
+                continue
+
+            raw_store_hits += 1
+            title_text = a.get_text(" ", strip=True)
+
+            # استبعاد الإكسسوارات والتصنيفات العامة فقط
+            combined = f"{clean_url} {title_text}".lower()
+            if any(bad in combined for bad in EXCLUDE_KEYWORDS):
+                continue
+
+            seen_urls.add(clean_url)
+            discovered.append({
+                "product_name": query_text,
+                "store_name": store_name,
+                "url": clean_url.split("#")[0],
+                "is_active": True,
+            })
+
+        print(f"   Query '{q[:45]}...' -> store hits: {raw_store_hits}, kept: {len(discovered)}")
+        if len(discovered) >= 3:
+            break
 
     return discovered
 
