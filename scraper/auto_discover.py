@@ -73,21 +73,31 @@ def is_valid_product_link(url: str, title: str, query_text: str) -> bool:
 
 
 def search_google_via_zenrows(query_text: str) -> list[dict]:
-    sites_filter = " OR ".join([f"site:{d}" for d in TARGET_STORES.keys()])
+    top_stores = ["jarir.com", "extra.com", "almanea.sa", "blackbox.com.sa", "iblackstores.com", "noon.com"]
+    sites_filter = " OR ".join([f"site:{d}" for d in top_stores])
     full_query = f"{query_text} ({sites_filter})"
-    google_url = f"https://www.google.com/search?q={quote_plus(full_query)}&gl=sa&hl=ar&num=20"
+    google_url = f"https://www.google.com/search?q={quote_plus(full_query)}&hl=ar&num=15"
 
-    resp = requests.get(
-        "https://api.zenrows.com/v1/",
-        params={
-            "apikey": ZENROWS_API_KEY,
-            "url": google_url,
-            "premium_proxy": "true",
-            "proxy_country": "sa",
-        },
-        timeout=60,
-    )
-    resp.raise_for_status()
+    param_variants = [
+        {"apikey": ZENROWS_API_KEY, "url": google_url, "premium_proxy": "true", "js_render": "true"},
+        {"apikey": ZENROWS_API_KEY, "url": google_url, "premium_proxy": "true"},
+        {"apikey": ZENROWS_API_KEY, "url": google_url},
+    ]
+
+    resp = None
+    last_err = None
+    for params in param_variants:
+        try:
+            r = requests.get("https://api.zenrows.com/v1/", params=params, timeout=60)
+            if r.status_code == 200:
+                resp = r
+                break
+            last_err = f"HTTP {r.status_code}: {r.text[:160]}"
+        except Exception as e:
+            last_err = str(e)
+
+    if resp is None:
+        raise RuntimeError(f"ZenRows search failed across variants -> {last_err}")
 
     soup = BeautifulSoup(resp.text, "html.parser")
     discovered = []
