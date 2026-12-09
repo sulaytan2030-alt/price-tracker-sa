@@ -176,11 +176,21 @@
       return Number.isFinite(num) && num > 0 ? num : null;
     }
 
+    function pickFirstText(obj, keys, fallback = "") {
+      if (!obj) return fallback;
+      for (const k of keys) {
+        const val = cleanText(obj[k], "");
+        if (val) return val;
+      }
+      return fallback;
+    }
+
     async function loadOffers() {
-      const { data, error } = await db
-        .from("store_offers")
-        .select("*")
-        .order("latest_price", { ascending: true, nullsFirst: false });
+      const [{ data, error }, { data: urlsData }, { data: histData }] = await Promise.all([
+        db.from("store_offers").select("*").order("latest_price", { ascending: true, nullsFirst: false }),
+        db.from("tracked_urls").select("*"),
+        db.from("price_history").select("*").limit(50),
+      ]);
 
       const grid = document.getElementById("offers-grid");
       if (error) {
@@ -188,17 +198,38 @@
         return;
       }
 
+      const urlsList = Array.isArray(urlsData) ? urlsData : [];
+      const histList = Array.isArray(histData) ? histData : [];
+
+      const urlById = new Map();
+      const urlByDomain = new Map();
+      urlsList.forEach(u => {
+        if (u.id) urlById.set(u.id, u);
+        const dom = extractDomain(u.url);
+        if (dom && !urlByDomain.has(dom)) urlByDomain.set(dom, u);
+      });
+
+      const histByUrlId = new Map();
+      histList.forEach(h => {
+        if (h.tracked_url_id && !histByUrlId.has(h.tracked_url_id)) {
+          histByUrlId.set(h.tracked_url_id, h);
+        }
+      });
+
       const list = Array.isArray(data) ? data : [];
-      const validOffers = list.filter(item => parsePrice(item.latest_price) !== null);
+      const validOffers = list.filter(item => parsePrice(item.latest_price ?? item.price) !== null);
       const minPrice = validOffers.length
-        ? Math.min(...validOffers.map(i => parsePrice(i.latest_price)))
+        ? Math.min(...validOffers.map(i => parsePrice(i.latest_price ?? i.price)))
         : null;
 
       if (minPrice !== null) {
-        const best = validOffers.find(i => parsePrice(i.latest_price) === minPrice);
-        const bestLabel = best ? cleanText(best.store_name, extractDomain(best.url)) : "متجر سعودي";
+        const best = validOffers.find(i => parsePrice(i.latest_price ?? i.price) === minPrice);
+        const bestUrl = best ? pickFirstText(best, ["url", "product_url", "offer_url", "link"]) : "";
+        const bestStore = best
+          ? pickFirstText(best, ["store_name", "store", "store_domain"], extractDomain(bestUrl))
+          : "متجر سعودي";
         document.getElementById("lowest-price-val").textContent = `${minPrice.toLocaleString()} SAR`;
-        document.getElementById("lowest-price-store").textContent = `أفضل عرض لدى: ${bestLabel}`;
+        document.getElementById("lowest-price-store").textContent = `أفضل عرض لدى: ${bestStore}`;
       } else {
         document.getElementById("lowest-price-val").textContent = "--";
         document.getElementById("lowest-price-store").textContent = "لا توجد أسعار متوفرة حالياً";
@@ -206,7 +237,7 @@
 
       if (list.length) {
         const latestTime = list
-          .map(d => cleanText(d.updated_at || d.last_checked_at || d.created_at, ""))
+          .map(d => pickFirstText(d, ["updated_at", "last_checked_at", "checked_at", "created_at"]))
           .filter(Boolean)
           .sort()
           .reverse()[0];
@@ -221,13 +252,40 @@
       }
 
       grid.innerHTML = list.map(offer => {
-        const price = parsePrice(offer.latest_price);
+        const rawPrice = offer.latest_price ?? offer.price;
+        const price = parsePrice(rawPrice);
         const isLowest = price !== null && price === minPrice;
-        const storeBadge = cleanText(offer.store_name, extractDomain(offer.url));
-        const titleText = cleanText(offer.raw_title || offer.title || offer.product_name, "منتج مراقب");
-        const offerUrl = cleanText(offer.url, "#");
 
-        const linkHtml = offerUrl !== "#"
+        const linkedUrlRow =
+          (offer.tracked_url_id && urlById.get(offer.tracked_url_id)) ||
+          (offer.url && urlByDomain.get(extractDomain(offer.url))) ||
+          null;
+
+        const linkedHistRow = offer.tracked_url_id ? histByUrlId.get(offer.tracked_url_id) : null;
+
+        const offerUrl = pickFirstText(
+          offer,
+          ["url", "product_url", "offer_url", "link"],
+          pickFirstText(linkedUrlRow, ["url"], pickFirstText(linkedHistRow, ["url"], "#"))
+        );
+
+        const storeBadge = pickFirstText(
+          offer,
+          ["store_name", "store", "store_domain"],
+          pickFirstText(
+            linkedUrlRow,
+            ["store_name"],
+            pickFirstText(linkedHistRow, ["store_name", "store_domain"], extractDomain(offerUrl))
+          )
+        );
+
+        const titleText = pickFirstText(
+          offer,
+          ["raw_title", "title", "product_title", "product_name"],
+          pickFirstText(linkedUrlRow, ["product_name"], "منتج مراقب")
+        );
+
+        const linkHtml = offerUrl && offerUrl !== "#"
           ? `<a href="${offerUrl}" target="_blank" rel="noopener noreferrer"
                 class="bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-slate-200 text-xs font-bold px-4 py-2.5 rounded-xl transition">
                 فتح المتجر ↗
