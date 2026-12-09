@@ -73,20 +73,19 @@ def is_valid_product_link(url: str, title: str, query_text: str) -> bool:
 
 
 def search_google_via_zenrows(query_text: str) -> list[dict]:
-    top_stores = ["jarir.com", "extra.com", "almanea.sa", "blackbox.com.sa", "iblackstores.com", "noon.com"]
-    sites_filter = " OR ".join([f"site:{d}" for d in top_stores])
-    queries_to_try = [
-        f"{query_text} ({sites_filter})",
-        f"{query_text} السعودية سعر",
-    ]
-
     discovered = []
     seen_urls = set()
+
+    queries_to_try = [
+        f'{query_text} site:jarir.com OR site:extra.com OR site:almanea.sa OR site:blackbox.com.sa OR site:iblackstores.com',
+        f"{query_text} جرير اكسترا المنيع",
+        f"{query_text} سعر السعودية",
+    ]
 
     for q in queries_to_try:
         google_url = f"https://www.google.com/search?q={quote_plus(q)}&hl=ar&num=20"
         param_variants = [
-            {"apikey": ZENROWS_API_KEY, "url": google_url, "premium_proxy": "true", "js_render": "true"},
+            {"apikey": ZENROWS_API_KEY, "url": google_url, "js_render": "true", "premium_proxy": "true"},
             {"apikey": ZENROWS_API_KEY, "url": google_url, "premium_proxy": "true"},
             {"apikey": ZENROWS_API_KEY, "url": google_url},
         ]
@@ -105,38 +104,44 @@ def search_google_via_zenrows(query_text: str) -> list[dict]:
             continue
 
         soup = BeautifulSoup(resp.text, "html.parser")
-        raw_store_hits = 0
+        candidate_urls = set()
 
+        # 1) من وسوم الروابط <a>
         for a in soup.select("a[href]"):
-            raw_href = a.get("href", "")
-            clean_url = clean_google_url(raw_href)
-            if not clean_url or clean_url in seen_urls:
-                continue
-            if "google." in urlparse(clean_url).netloc:
-                continue
+            u = clean_google_url(a.get("href", ""))
+            if u and u.startswith("http"):
+                candidate_urls.add(u.split("#")[0])
 
-            store_name = match_target_store(clean_url)
+        # 2) من كامل النص/HTML عبر Regex لالتقاط أي رابط متجر مخفي أو مشفر جزئياً
+        for match in re.findall(r"https?://[^\s\"'<>\\)]+", resp.text):
+            cleaned = unquote(match).split("&sa=")[0].split("#")[0].rstrip("\\")
+            if cleaned.startswith("http"):
+                candidate_urls.add(cleaned)
+
+        raw_store_hits = 0
+        for u in candidate_urls:
+            if "google." in urlparse(u).netloc.lower():
+                continue
+            store_name = match_target_store(u)
             if not store_name:
                 continue
 
             raw_store_hits += 1
-            title_text = a.get_text(" ", strip=True)
-
-            # استبعاد الإكسسوارات والتصنيفات العامة فقط
-            combined = f"{clean_url} {title_text}".lower()
-            if any(bad in combined for bad in EXCLUDE_KEYWORDS):
+            if u in seen_urls:
+                continue
+            if any(bad in u.lower() for bad in EXCLUDE_KEYWORDS):
                 continue
 
-            seen_urls.add(clean_url)
+            seen_urls.add(u)
             discovered.append({
                 "product_name": query_text,
                 "store_name": store_name,
-                "url": clean_url.split("#")[0],
+                "url": u,
                 "is_active": True,
             })
 
         print(f"   Query '{q[:45]}...' -> store hits: {raw_store_hits}, kept: {len(discovered)}")
-        if len(discovered) >= 3:
+        if len(discovered) >= 2:
             break
 
     return discovered
