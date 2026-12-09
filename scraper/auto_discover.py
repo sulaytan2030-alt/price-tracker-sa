@@ -6,13 +6,16 @@ import requests
 from bs4 import BeautifulSoup
 from supabase import create_client
 
-SUPABASE_URL = os.environ["SUPABASE_URL"]
-SUPABASE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
-ZENROWS_API_KEY = os.environ["ZENROWS_API_KEY"]
+RAW_URL = os.environ["SUPABASE_URL"].strip()
+# استخراج الدومين الأساسي فقط حتى لو كان في الـ Secret مسار إضافي
+parsed_sb = urlparse(RAW_URL)
+SUPABASE_URL = f"{parsed_sb.scheme}://{parsed_sb.netloc}"
+SUPABASE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"].strip()
+ZENROWS_API_KEY = os.environ["ZENROWS_API_KEY"].strip()
 
+print(f"Connecting to Supabase: {SUPABASE_URL}")
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
 
-# المتاجر السعودية المستهدفة في البحث التلقائي
 TARGET_STORES = {
     "jarir.com": "Jarir",
     "extra.com": "eXtra",
@@ -23,11 +26,14 @@ TARGET_STORES = {
     "amazon.sa": "Amazon SA",
 }
 
-# كلمات مستبعدة لتجنب الإكسسوارات وصفحات الأقسام العامة
 EXCLUDE_KEYWORDS = [
     "case", "cover", "screen protector", "charger", "cable", "adapter",
     "كفر", "حماية", "شاحن", "كيبل", "سلك", "غلاف", "ستيكر", "حامل",
     "/category/", "/categories/", "/search?", "/brand/", "/collection/"
+]
+
+FALLBACK_QUERIES = [
+    "iPhone 18 Pro Max 256GB",
 ]
 
 
@@ -59,7 +65,6 @@ def is_valid_product_link(url: str, title: str, query_text: str) -> bool:
     if any(bad in combined for bad in EXCLUDE_KEYWORDS):
         return False
 
-    # التحقق من تطابق الكلمات المفتاحية الأساسية للمنتج (مثل الموديل والسعة)
     tokens = [t.lower() for t in re.findall(r"[a-zA-Z0-9\u0600-\u06FF]+", query_text) if len(t) >= 2]
     if not tokens:
         return True
@@ -115,13 +120,23 @@ def search_google_via_zenrows(query_text: str) -> list[dict]:
     return discovered
 
 
+def get_queries() -> list[dict]:
+    try:
+        res = supabase.table("search_queries").select("*").eq("is_active", True).execute()
+        if res.data:
+            return res.data
+    except Exception as e:
+        print(f"Warning reading search_queries ({e}), using fallback queries.")
+
+    return [{"id": None, "query_text": q} for q in FALLBACK_QUERIES]
+
+
 def main():
-    res = supabase.table("search_queries").select("*").eq("is_active", True).execute()
-    queries = res.data or []
-    print(f"Found {len(queries)} active search queries.")
+    queries = get_queries()
+    print(f"Found {len(queries)} search queries to scan.")
 
     for q in queries:
-        q_id = q["id"]
+        q_id = q.get("id")
         q_text = q["query_text"]
         print(f"Scanning Google SA for: {q_text}")
         try:
@@ -130,9 +145,10 @@ def main():
             for item in links:
                 supabase.table("tracked_urls").upsert(item, on_conflict="url").execute()
 
-            supabase.table("search_queries").update({
-                "last_scanned_at": datetime.now(timezone.utc).isoformat()
-            }).eq("id", q_id).execute()
+            if q_id:
+                supabase.table("search_queries").update({
+                    "last_scanned_at": datetime.now(timezone.utc).isoformat()
+                }).eq("id", q_id).execute()
         except Exception as e:
             print(f"Error scanning '{q_text}': {e}")
 
