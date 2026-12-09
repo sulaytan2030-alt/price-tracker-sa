@@ -77,9 +77,11 @@ def search_google_via_zenrows(query_text: str) -> list[dict]:
     seen_urls = set()
 
     queries_to_try = [
-        f'{query_text} site:jarir.com OR site:extra.com OR site:almanea.sa OR site:blackbox.com.sa OR site:iblackstores.com',
-        f"{query_text} جرير اكسترا المنيع",
+        f"{query_text} جرير اكسترا",
+        f"{query_text} المنيع بلاك بوكس",
+        f"{query_text} نون امازون",
         f"{query_text} سعر السعودية",
+        f"{query_text} price KSA",
     ]
 
     for q in queries_to_try:
@@ -141,8 +143,7 @@ def search_google_via_zenrows(query_text: str) -> list[dict]:
             })
 
         print(f"   Query '{q[:45]}...' -> store hits: {raw_store_hits}, kept: {len(discovered)}")
-        if len(discovered) >= 2:
-            break
+        
 
     return discovered
 
