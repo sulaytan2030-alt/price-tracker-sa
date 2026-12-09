@@ -75,6 +75,7 @@ def is_valid_product_link(url: str, title: str, query_text: str) -> bool:
 def search_google_via_zenrows(query_text: str) -> list[dict]:
     discovered = []
     seen_urls = set()
+    seen_stores = set()
 
     queries_to_try = [
         f"{query_text} جرير اكسترا",
