@@ -59,10 +59,29 @@
       </div>
     </section>
 
+    <!-- قسم البحث والاكتشاف التلقائي بالاسم -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-6">
+      <h2 class="text-xl font-bold text-white mb-1">البحث والاكتشاف التلقائي بالاسم (search_queries)</h2>
+      <p class="text-xs text-slate-400 mb-4">اكتب اسم المنتج فقط ليقوم محرك البحث التلقائي بجلب روابطه من المتاجر السعودية في التشغيل القادم.</p>
+
+      <form id="add-query-form" class="flex flex-col sm:flex-row gap-3 mb-5">
+        <input type="text" id="new-query-text" placeholder="اكتب اسم المنتج (مثال: iPhone 18 Pro Max 256GB)" required
+          class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500" />
+        <button type="submit"
+          class="bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold rounded-xl px-5 py-2.5 text-sm transition whitespace-nowrap">
+          + بحث واكتشاف تلقائي
+        </button>
+      </form>
+
+      <div id="queries-list" class="flex flex-wrap gap-2.5">
+        <div class="text-slate-400 text-sm">جاري تحميل كلمات البحث...</div>
+      </div>
+    </section>
+
     <!-- قسم إدارة الروابط -->
     <section class="bg-slate-900 border border-slate-800 rounded-2xl p-6">
       <h2 class="text-xl font-bold text-white mb-4">إدارة روابط المتابعة (tracked_urls)</h2>
-      
+
       <!-- نموذج إضافة رابط جديد -->
       <form id="add-url-form" class="grid grid-cols-1 md:grid-cols-4 gap-3 mb-6">
         <input type="text" id="new-product-name" placeholder="اسم المنتج (مثال: iPhone 18 Pro Max)" required
@@ -119,16 +138,42 @@
 
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+    function cleanText(val, fallback = "") {
+      if (val === null || val === undefined) return fallback;
+      const str = String(val).trim();
+      if (!str) return fallback;
+      const upper = str.toUpperCase();
+      if (upper === "UNDEFINED" || upper === "NULL" || upper === "NAN") {
+        return fallback;
+      }
+      return str;
+    }
+
     function formatDate(isoStr) {
-      if (!isoStr) return "--";
-      return new Date(isoStr).toLocaleString("ar-SA", {
+      const raw = cleanText(isoStr, "");
+      if (!raw) return "--";
+      const d = new Date(raw);
+      if (Number.isNaN(d.getTime())) return "--";
+      return d.toLocaleString("ar-SA", {
         year: "numeric", month: "short", day: "numeric",
         hour: "2-digit", minute: "2-digit"
       });
     }
 
     function extractDomain(url) {
-      try { return new URL(url).hostname.replace("www.", ""); } catch { return url; }
+      const cleanUrl = cleanText(url, "");
+      if (!cleanUrl) return "متجر سعودي";
+      try {
+        return new URL(cleanUrl).hostname.replace(/^www\./, "") || "متجر سعودي";
+      } catch {
+        return cleanUrl;
+      }
+    }
+
+    function parsePrice(val) {
+      if (val === null || val === undefined || val === "") return null;
+      const num = Number(val);
+      return Number.isFinite(num) && num > 0 ? num : null;
     }
 
     async function loadOffers() {
@@ -139,42 +184,67 @@
 
       const grid = document.getElementById("offers-grid");
       if (error) {
-        grid.innerHTML = `<div class="text-rose-400 text-sm">خطأ في جلب العروض: ${error.message}</div>`;
+        grid.innerHTML = `<div class="text-rose-400 text-sm">خطأ في جلب العروض: ${cleanText(error.message, "خطأ غير معروف")}</div>`;
         return;
       }
 
-      const validOffers = (data || []).filter(item => item.latest_price !== null);
-      const minPrice = validOffers.length ? Math.min(...validOffers.map(i => Number(i.latest_price))) : null;
+      const list = Array.isArray(data) ? data : [];
+      const validOffers = list.filter(item => parsePrice(item.latest_price) !== null);
+      const minPrice = validOffers.length
+        ? Math.min(...validOffers.map(i => parsePrice(i.latest_price)))
+        : null;
 
       if (minPrice !== null) {
-        const best = validOffers.find(i => Number(i.latest_price) === minPrice);
+        const best = validOffers.find(i => parsePrice(i.latest_price) === minPrice);
+        const bestLabel = best ? cleanText(best.store_name, extractDomain(best.url)) : "متجر سعودي";
         document.getElementById("lowest-price-val").textContent = `${minPrice.toLocaleString()} SAR`;
-        document.getElementById("lowest-price-store").textContent = `أفضل عرض لدى: ${extractDomain(best.url)}`;
+        document.getElementById("lowest-price-store").textContent = `أفضل عرض لدى: ${bestLabel}`;
+      } else {
+        document.getElementById("lowest-price-val").textContent = "--";
+        document.getElementById("lowest-price-store").textContent = "لا توجد أسعار متوفرة حالياً";
       }
 
-      if (data && data.length) {
-        const latestTime = data
-          .map(d => d.updated_at || d.last_checked_at || d.created_at)
+      if (list.length) {
+        const latestTime = list
+          .map(d => cleanText(d.updated_at || d.last_checked_at || d.created_at, ""))
           .filter(Boolean)
           .sort()
           .reverse()[0];
         document.getElementById("last-updated-val").textContent = formatDate(latestTime);
+      } else {
+        document.getElementById("last-updated-val").textContent = "--";
       }
 
-      grid.innerHTML = (data || []).map(offer => {
-        const price = offer.latest_price !== null ? Number(offer.latest_price) : null;
+      if (!list.length) {
+        grid.innerHTML = `<div class="text-slate-400 text-sm">لا توجد عروض مسجلة حالياً.</div>`;
+        return;
+      }
+
+      grid.innerHTML = list.map(offer => {
+        const price = parsePrice(offer.latest_price);
         const isLowest = price !== null && price === minPrice;
+        const storeBadge = cleanText(offer.store_name, extractDomain(offer.url));
+        const titleText = cleanText(offer.raw_title || offer.title || offer.product_name, "منتج مراقب");
+        const offerUrl = cleanText(offer.url, "#");
+
+        const linkHtml = offerUrl !== "#"
+          ? `<a href="${offerUrl}" target="_blank" rel="noopener noreferrer"
+                class="bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-slate-200 text-xs font-bold px-4 py-2.5 rounded-xl transition">
+                فتح المتجر ↗
+              </a>`
+          : `<span class="text-xs text-slate-500">لا يوجد رابط</span>`;
+
         return `
           <div class="bg-slate-900 border ${isLowest ? 'border-emerald-500/70 ring-1 ring-emerald-500/30' : 'border-slate-800'} rounded-2xl p-5 flex flex-col justify-between gap-4">
             <div>
               <div class="flex items-center justify-between gap-2">
                 <span class="text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-lg bg-slate-800 text-sky-400">
-                  ${extractDomain(offer.url)}
+                  ${storeBadge}
                 </span>
                 ${isLowest ? '<span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-400">أقل سعر 🔥</span>' : ''}
               </div>
               <h3 class="text-base font-bold text-slate-100 mt-3 line-clamp-2">
-                ${offer.raw_title || "منتج مراقب"}
+                ${titleText}
               </h3>
             </div>
             <div class="flex items-end justify-between pt-3 border-t border-slate-800/80">
@@ -184,11 +254,44 @@
                   ${price !== null ? `${price.toLocaleString()} <span class="text-sm font-normal text-slate-400">SAR</span>` : 'غير متوفر'}
                 </div>
               </div>
-              <a href="${offer.url}" target="_blank" rel="noopener noreferrer"
-                class="bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-slate-200 text-xs font-bold px-4 py-2.5 rounded-xl transition">
-                فتح المتجر ↗
-              </a>
+              ${linkHtml}
             </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function loadSearchQueries() {
+      const { data, error } = await db
+        .from("search_queries")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      const container = document.getElementById("queries-list");
+      if (error) {
+        container.innerHTML = `<div class="text-rose-400 text-sm">خطأ في جلب كلمات البحث: ${cleanText(error.message, "خطأ غير معروف")}</div>`;
+        return;
+      }
+
+      const list = Array.isArray(data) ? data : [];
+      if (!list.length) {
+        container.innerHTML = `<div class="text-slate-400 text-sm">لا توجد كلمات بحث تلقائي مضافة بعد.</div>`;
+        return;
+      }
+
+      container.innerHTML = list.map(q => {
+        const text = cleanText(q.query_text, "بدون اسم");
+        const active = q.is_active !== false;
+        return `
+          <div class="bg-slate-800/90 border border-slate-700 rounded-xl px-3.5 py-2 flex items-center gap-2.5 text-sm">
+            <span class="font-medium text-slate-100">${text}</span>
+            <button onclick="toggleQueryStatus('${q.id}', ${!active})"
+              class="px-2 py-0.5 rounded-lg text-xs font-bold ${active ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-700 text-slate-400'}">
+              ${active ? 'نشط' : 'متوقف'}
+            </button>
+            <button onclick="deleteQuery('${q.id}')" class="text-rose-400 hover:text-rose-300 text-xs font-bold">
+              حذف
+            </button>
           </div>
         `;
       }).join("");
@@ -202,33 +305,46 @@
 
       const tbody = document.getElementById("tracked-urls-body");
       if (error) {
-        tbody.innerHTML = `<tr><td colspan="5" class="py-4 text-rose-400">${error.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="5" class="py-4 text-rose-400">${cleanText(error.message, "خطأ في التحميل")}</td></tr>`;
         return;
       }
 
-      const activeCount = (data || []).filter(u => u.is_active).length;
+      const list = Array.isArray(data) ? data : [];
+      const activeCount = list.filter(u => u.is_active !== false).length;
       document.getElementById("active-stores-count").textContent = activeCount;
 
-      tbody.innerHTML = (data || []).map(row => `
-        <tr class="hover:bg-slate-800/40">
-          <td class="py-3 px-3 font-medium text-slate-200">${row.product_name || "-"}</td>
-          <td class="py-3 px-3 text-sky-400">${row.store_name || extractDomain(row.url)}</td>
-          <td class="py-3 px-3 max-w-xs truncate text-slate-400" dir="ltr">
-            <a href="${row.url}" target="_blank" class="hover:underline">${row.url}</a>
-          </td>
-          <td class="py-3 px-3">
-            <button onclick="toggleUrlStatus('${row.id}', ${!row.is_active})"
-              class="px-2.5 py-1 rounded-lg text-xs font-bold ${row.is_active ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-700 text-slate-400'}">
-              ${row.is_active ? 'نشط' : 'متوقف'}
-            </button>
-          </td>
-          <td class="py-3 px-3">
-            <button onclick="deleteUrl('${row.id}')" class="text-rose-400 hover:text-rose-300 text-xs font-bold">
-              حذف
-            </button>
-          </td>
-        </tr>
-      `).join("");
+      if (!list.length) {
+        tbody.innerHTML = `<tr><td colspan="5" class="py-4 text-slate-400 text-center">لا توجد روابط متابعة حالياً.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = list.map(row => {
+        const productName = cleanText(row.product_name, "-");
+        const storeName = cleanText(row.store_name, extractDomain(row.url));
+        const rowUrl = cleanText(row.url, "#");
+        const active = row.is_active !== false;
+
+        return `
+          <tr class="hover:bg-slate-800/40">
+            <td class="py-3 px-3 font-medium text-slate-200">${productName}</td>
+            <td class="py-3 px-3 text-sky-400">${storeName}</td>
+            <td class="py-3 px-3 max-w-xs truncate text-slate-400" dir="ltr">
+              <a href="${rowUrl}" target="_blank" rel="noopener noreferrer" class="hover:underline">${rowUrl}</a>
+            </td>
+            <td class="py-3 px-3">
+              <button onclick="toggleUrlStatus('${row.id}', ${!active})"
+                class="px-2.5 py-1 rounded-lg text-xs font-bold ${active ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-700 text-slate-400'}">
+                ${active ? 'نشط' : 'متوقف'}
+              </button>
+            </td>
+            <td class="py-3 px-3">
+              <button onclick="deleteUrl('${row.id}')" class="text-rose-400 hover:text-rose-300 text-xs font-bold">
+                حذف
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join("");
     }
 
     async function loadHistory() {
@@ -239,34 +355,76 @@
 
       const tbody = document.getElementById("history-body");
       if (error) {
-        tbody.innerHTML = `<tr><td colspan="3" class="py-4 text-rose-400">${error.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="3" class="py-4 text-rose-400">${cleanText(error.message, "خطأ في التحميل")}</td></tr>`;
         return;
       }
 
-      const sorted = (data || []).sort((a, b) => {
-        const da = new Date(a.checked_at || a.recorded_at || a.created_at || 0);
-        const dbDate = new Date(b.checked_at || b.recorded_at || b.created_at || 0);
+      const list = Array.isArray(data) ? data : [];
+      const sorted = [...list].sort((a, b) => {
+        const da = new Date(cleanText(a.checked_at || a.recorded_at || a.created_at, 0));
+        const dbDate = new Date(cleanText(b.checked_at || b.recorded_at || b.created_at, 0));
         return dbDate - da;
       });
 
-      tbody.innerHTML = sorted.map(item => `
-        <tr class="hover:bg-slate-800/40">
-          <td class="py-3 px-3 text-slate-300">${item.store_domain || extractDomain(item.url || "")}</td>
-          <td class="py-3 px-3 font-bold text-emerald-400">${item.price ? `${Number(item.price).toLocaleString()} SAR` : "--"}</td>
-          <td class="py-3 px-3 text-slate-400 text-xs">${formatDate(item.checked_at || item.recorded_at || item.created_at)}</td>
-        </tr>
-      `).join("");
+      if (!sorted.length) {
+        tbody.innerHTML = `<tr><td colspan="3" class="py-4 text-slate-400 text-center">لا توجد قراءات مسجلة بعد.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = sorted.map(item => {
+        const label = cleanText(item.store_name || item.store_domain, extractDomain(item.url || ""));
+        const price = parsePrice(item.price);
+        const timeStr = formatDate(item.checked_at || item.recorded_at || item.created_at);
+
+        return `
+          <tr class="hover:bg-slate-800/40">
+            <td class="py-3 px-3 text-slate-300">${label}</td>
+            <td class="py-3 px-3 font-bold text-emerald-400">${price !== null ? `${price.toLocaleString()} SAR` : "--"}</td>
+            <td class="py-3 px-3 text-slate-400 text-xs">${timeStr}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    document.getElementById("add-query-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("new-query-text");
+      const query_text = cleanText(input.value, "");
+      if (!query_text) return;
+
+      const { error } = await db
+        .from("search_queries")
+        .upsert([{ query_text, is_active: true }], { onConflict: "query_text" });
+
+      if (error) {
+        alert("تعذرت الإضافة: " + cleanText(error.message, "خطأ غير معروف"));
+        return;
+      }
+      input.value = "";
+      loadSearchQueries();
+    });
+
+    async function toggleQueryStatus(id, newState) {
+      await db.from("search_queries").update({ is_active: Boolean(newState) }).eq("id", id);
+      loadSearchQueries();
+    }
+
+    async function deleteQuery(id) {
+      if (!confirm("هل تريد حذف كلمة البحث التلقائي؟")) return;
+      await db.from("search_queries").delete().eq("id", id);
+      loadSearchQueries();
     }
 
     document.getElementById("add-url-form").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const product_name = document.getElementById("new-product-name").value.trim();
-      const store_name = document.getElementById("new-store-name").value.trim();
-      const url = document.getElementById("new-url").value.trim();
+      const product_name = cleanText(document.getElementById("new-product-name").value, "");
+      const store_name = cleanText(document.getElementById("new-store-name").value, "");
+      const url = cleanText(document.getElementById("new-url").value, "");
+      if (!product_name || !store_name || !url) return;
 
       const { error } = await db.from("tracked_urls").insert([{ product_name, store_name, url, is_active: true }]);
       if (error) {
-        alert("تعذرت الإضافة: " + error.message);
+        alert("تعذرت الإضافة: " + cleanText(error.message, "خطأ غير معروف"));
         return;
       }
       e.target.reset();
@@ -274,7 +432,7 @@
     });
 
     async function toggleUrlStatus(id, newState) {
-      await db.from("tracked_urls").update({ is_active: newState }).eq("id", id);
+      await db.from("tracked_urls").update({ is_active: Boolean(newState) }).eq("id", id);
       loadTrackedUrls();
     }
 
@@ -286,6 +444,7 @@
 
     function loadAllData() {
       loadOffers();
+      loadSearchQueries();
       loadTrackedUrls();
       loadHistory();
     }
