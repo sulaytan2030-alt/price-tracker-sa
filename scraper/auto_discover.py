@@ -120,21 +120,29 @@ def search_google_via_zenrows(query_text: str) -> list[dict]:
             if cleaned.startswith("http"):
                 candidate_urls.add(cleaned)
 
+        seen_stores = {item["store_name"] for item in discovered}
         raw_store_hits = 0
         for u in candidate_urls:
-            if "google." in urlparse(u).netloc.lower():
+            parsed_u = urlparse(u)
+            if "google." in parsed_u.netloc.lower():
                 continue
+
+            path = parsed_u.path.strip("/")
+            if not path or path in ["saudi-ar", "saudi-en", "ar", "en", "sa-ar", "sa-en"]:
+                continue
+
             store_name = match_target_store(u)
             if not store_name:
                 continue
 
             raw_store_hits += 1
-            if u in seen_urls:
+            if u in seen_urls or store_name in seen_stores:
                 continue
             if any(bad in u.lower() for bad in EXCLUDE_KEYWORDS):
                 continue
 
             seen_urls.add(u)
+            seen_stores.add(store_name)
             discovered.append({
                 "product_name": query_text,
                 "store_name": store_name,
