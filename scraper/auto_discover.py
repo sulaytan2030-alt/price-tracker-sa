@@ -406,6 +406,28 @@ def fetch_candidates_via_zenrows(query_text: str) -> List[Dict[str, Any]]:
 
     return results
 
-if __name__ == "__main__":
+def run_discovery() -> None:
     print("=== START AUTO DISCOVERY ===", flush=True)
+    db = get_supabase_client()
+    active_queries = get_active_queries(db)
+
+    if not active_queries:
+        print("لا توجد استعلامات نشطة لتشغيل الاكتشاف.", flush=True)
+        return
+
+    total_saved = 0
+    for q_row in active_queries:
+        query_text = str(q_row.get("query_text") or "").strip()
+        if not query_text:
+            continue
+        print(f"--- جاري البحث عن: {query_text} ---", flush=True)
+        candidates = fetch_candidates_via_zenrows(query_text)
+        saved = upsert_candidates_to_store_offers(db, candidates, q_row)
+        total_saved += saved
+        print(f"تم حفظ/تحديث {saved} سجل لـ '{query_text}'", flush=True)
+
+    print(f"=== END AUTO DISCOVERY | إجمالي السجلات المحفوظة: {total_saved} ===", flush=True)
+
+
+if __name__ == "__main__":
     run_discovery()
