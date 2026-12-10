@@ -153,16 +153,13 @@ def get_or_create_product(
 ) -> str:
     existing = (
         db.table("products")
-        .select("id, image_url")
+        .select("id")
         .eq("specs_key", parsed_specs["specs_key"])
         .limit(1)
         .execute()
     )
     if existing.data:
-        prod_row = existing.data[0]
-        if image_url and not prod_row.get("image_url"):
-            db.table("products").update({"image_url": image_url}).eq("id", prod_row["id"]).execute()
-        return prod_row["id"]
+        return existing.data[0]["id"]
 
     inserted = (
         db.table("products")
@@ -175,13 +172,11 @@ def get_or_create_product(
                 "storage": parsed_specs["storage"],
                 "color": parsed_specs["color"],
                 "specs_key": parsed_specs["specs_key"],
-                "image_url": image_url,
             }
         )
         .execute()
     )
     return inserted.data[0]["id"]
-
 
 def upsert_offer(
     product_id: str,
