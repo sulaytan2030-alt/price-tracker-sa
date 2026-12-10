@@ -5,15 +5,17 @@ from batch_scraper import URLS as FALLBACK_URLS, run_batch
 from upload_to_supabase import upload_results
 
 
-def get_tracked_urls() -> list[str]:
-    supabase_url = (
-        os.getenv("SUPABASE_URL", "").strip().rstrip("/")
-    )
+def _get_supabase_config() -> tuple[str, str]:
+    supabase_url = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
     service_key = (
         os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
         or os.getenv("SUPABASE_SERVICE_KEY", "").strip()
     )
+    return supabase_url, service_key
 
+
+def get_tracked_urls() -> list[str]:
+    supabase_url, service_key = _get_supabase_config()
     collected_urls: list[str] = []
     seen: set[str] = set()
 
@@ -29,7 +31,7 @@ def get_tracked_urls() -> list[str]:
             "Authorization": f"Bearer {service_key}",
         }
 
-        # 1) الروابط النشطة من tracked_urls
+        # 1) جلب الروابط النشطة من tracked_urls
         try:
             resp = requests.get(
                 f"{supabase_url}/rest/v1/tracked_urls",
@@ -42,30 +44,38 @@ def get_tracked_urls() -> list[str]:
                 timeout=15,
             )
             resp.raise_for_status()
-            rows = resp.json()
-            before_count = len(collected_urls)
-            for row in rows:
+            before_tracked = len(collected_urls)
+            for row in resp.json():
                 add_url(row.get("url"))
-            print(f"Loaded {len(collected_urls) - before_count} URLs from tracked_urls.")
+            print(f"Loaded {len(collected_urls) - before_tracked} URLs from tracked_urls.")
         except Exception as e:
             print(f"Warning: Could not load URLs from tracked_urls ({e}).")
 
-        # 2) الروابط المكتشفة من store_offers (خصوصاً التي لم يُسحب لها سعر بعد)
+        # 2) دمج أحدث الروابط المكتشفة من store_offers
         try:
             resp_offers = requests.get(
                 f"{supabase_url}/rest/v1/store_offers",
                 params={
                     "select": "product_url,latest_price",
-                    "order": "id.desc",
+                    "order": "created_at.desc",
                     "limit": "40",
                 },
                 headers=headers,
                 timeout=15,
             )
+            if not resp_offers.ok:
+                resp_offers = requests.get(
+                    f"{supabase_url}/rest/v1/store_offers",
+                    params={
+                        "select": "product_url,latest_price",
+                        "limit": "40",
+                    },
+                    headers=headers,
+                    timeout=15,
+                )
             resp_offers.raise_for_status()
-            offer_rows = resp_offers.json()
             before_offers = len(collected_urls)
-            for row in offer_rows:
+            for row in resp_offers.json():
                 add_url(row.get("product_url"))
             print(f"Added {len(collected_urls) - before_offers} URLs from store_offers.")
         except Exception as e:
