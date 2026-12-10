@@ -151,32 +151,49 @@ def get_or_create_product(
     parsed_specs: Dict[str, Optional[str]],
     image_url: Optional[str] = None,
 ) -> str:
-    existing = (
-        db.table("products")
-        .select("id")
-        .eq("specs_key", parsed_specs["specs_key"])
-        .limit(1)
-        .execute()
+    title_val = (
+        parsed_specs.get("model_name")
+        or parsed_specs.get("brand")
+        or "iPhone"
     )
-    if existing.data:
-        return existing.data[0]["id"]
+    payload = {
+        "title": title_val,
+        "category": category or "mobiles",
+        "brand": parsed_specs["brand"],
+        "series": parsed_specs["series"],
+        "model_name": parsed_specs["model_name"],
+        "storage": parsed_specs["storage"],
+        "color": parsed_specs["color"],
+        "specs_key": parsed_specs["specs_key"],
+    }
+    if image_url:
+        payload["image_url"] = image_url
 
-    inserted = (
-        db.table("products")
-        .insert(
-            {
-                "category": category or "mobiles",
-                "brand": parsed_specs["brand"],
-                "series": parsed_specs["series"],
-                "model_name": parsed_specs["model_name"],
-                "storage": parsed_specs["storage"],
-                "color": parsed_specs["color"],
-                "specs_key": parsed_specs["specs_key"],
-            }
-        )
-        .execute()
-    )
-    return inserted.data[0]["id"]
+    try:
+        if parsed_specs.get("specs_key"):
+            existing = (
+                db.table("products")
+                .select("id")
+                .eq("specs_key", parsed_specs["specs_key"])
+                .limit(1)
+                .execute()
+            )
+            if existing.data:
+                return existing.data[0]["id"]
+    except Exception:
+        pass
+
+    try:
+        inserted = db.table("products").insert(payload).execute()
+        return inserted.data[0]["id"]
+    except Exception:
+        minimal_payload = {
+            "title": title_val,
+            "brand": parsed_specs["brand"],
+            "model_name": parsed_specs["model_name"],
+        }
+        inserted = db.table("products").insert(minimal_payload).execute()
+        return inserted.data[0]["id"]
 
 def upsert_offer(
     product_id: str,
