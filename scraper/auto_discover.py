@@ -351,14 +351,21 @@ def upsert_candidates_to_store_offers(
 
     payloads = []
     for item in candidates:
+        specs = parse_product_specs(item["raw_title"], default_brand=brand)
+        product_id = get_or_create_product(
+            category=category,
+            parsed_specs=specs,
+            image_url=item.get("image_url"),
+        )
         payloads.append(
             {
+                "product_id": product_id,
                 "raw_title": item["raw_title"],
                 "product_url": item["product_url"],
                 "store_domain": item["platform"],
                 "platform": item["platform"],
                 "category": category,
-                "brand": brand,
+                "brand": specs["brand"] or brand,
                 "search_query": query_text,
             }
         )
