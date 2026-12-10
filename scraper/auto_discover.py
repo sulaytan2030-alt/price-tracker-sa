@@ -234,15 +234,15 @@ from urllib.parse import urlparse, urljoin, quote_plus
 
 
 def fetch_candidates_via_zenrows(query_text: str) -> List[Dict[str, Any]]:
-    if not ZENROWS_API_KEY:
-        print("تنبيه: ZENROWS_API_KEY غير مضبوط.")
+    api_key = os.environ.get("ZENROWS_API_KEY", "").strip()
+    if not api_key:
+        print("ZENROWS_API_KEY غير مضبوط.", flush=True)
         return []
 
-    encoded_q = quote_plus(query_text)
+    encoded_q = quote_plus(query_text.strip())
     store_search_targets = [
-        ("jarir.com", f"https://www.jarir.com/sa-en/catalogsearch/result?q={encoded_q}"),
-        ("extra.com", f"https://www.extra.com/en-sa/search/?text={encoded_q}"),
         ("amazon.sa", f"https://www.amazon.sa/s?k={encoded_q}"),
+        ("extra.com", f"https://www.extra.com/en-sa/search/?q={encoded_q}"),
     ]
 
     results: List[Dict[str, Any]] = []
@@ -254,24 +254,24 @@ def fetch_candidates_via_zenrows(query_text: str) -> List[Dict[str, Any]]:
                 resp = client.get(
                     "https://api.zenrows.com/v1/",
                     params={
-                        "apikey": ZENROWS_API_KEY,
+                        "apikey": api_key,
                         "url": target_url,
                         "js_render": "true",
                     },
                 )
                 print(
-                    f"[{store_domain}] status={resp.status_code} | length={len(resp.text)}",
+                    f"[{store_domain}] status={resp.status_code} | html_len={len(resp.text)}",
                     flush=True,
                 )
                 if resp.status_code != 200:
-                    print(f"[{store_domain}] رد ZenRows: {resp.text[:250]}", flush=True)
+                    print(f"[{store_domain}] رد غير ناجح: {resp.text[:200]}", flush=True)
                     continue
                 html = resp.text
             except httpx.TimeoutException:
-                print(f"[{store_domain}] انتهت المهلة (Timeout) أثناء جلب الصفحة.", flush=True)
+                print(f"[{store_domain}] انتهت المهلة (120s).", flush=True)
                 continue
             except Exception as e:
-                print(f"[{store_domain}] خطأ أثناء الاتصال بـ ZenRows: {e}", flush=True)
+                print(f"[{store_domain}] خطأ اتصال: {e}", flush=True)
                 continue
 
             raw_links = re.findall(r'href=["\']([^"\']+)["\']', html)
@@ -281,44 +281,29 @@ def fetch_candidates_via_zenrows(query_text: str) -> List[Dict[str, Any]]:
                 full_url = urljoin(f"https://www.{store_domain}", href)
                 clean_url = full_url.split("?")[0].split("#")[0]
                 domain = normalize_domain(clean_url)
-                if domain != store_domain:
+                if domain != store_domain or clean_url in seen_urls:
                     continue
-                lower_url = clean_url.lower()
-                is_product = False
-                if store_domain == "jarir.com" and lower_url.endswith(".html") and "/sa-" in lower_url:
-                    is_product = True
-                elif store_domain == "extra.com" and "/p/" in lower_url:
-                    is_product = True
-                elif store_domain == "amazon.sa" and "/dp/" in lower_url:
-                    is_product = True
 
-                if not is_product or clean_url in seen_urls:
+                lower_url = clean_url.lower()
+                is_product = ("/dp/" in lower_url) or ("/p/" in lower_url)
+                if not is_product:
                     continue
 
                 seen_urls.add(clean_url)
-                slug = urlparse(clean_url).path.strip("/").split("/")[-1]
-                slug_clean = re.sub(r"\.(html?|php|aspx)$", "", slug, flags=re.IGNORECASE)
-                readable_title = re.sub(r"[-_+]+", " ", slug_clean).strip()
-                title_for_parsing = (
-                    f"{query_text} - {readable_title}"
-                    if len(readable_title) > 5
-                    else query_text
-                )
-
+                found_for_store += 1
                 results.append(
                     {
-                        "raw_title": title_for_parsing[:180],
+                        "raw_title": f"{query_text} - {store_domain}",
                         "product_url": clean_url,
                         "platform": store_domain,
                         "price": None,
                         "image_url": None,
                     }
                 )
-                found_for_store += 1
-                if found_for_store >= 5:
+                if found_for_store >= 10:
                     break
 
-            print(f"[{store_domain}] تم اكتشاف {found_for_store} رابط لـ {query_text}")
+            print(f"[{store_domain}] روابط منتجات مستخرجة: {found_for_store}", flush=True)
 
     return results
 
