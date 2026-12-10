@@ -1099,15 +1099,24 @@
         renderComparisonView();
         return;
       }
-
-      if (state.view === "brands" && !state.searchQuery) {
+      if (state.searchQuery) {
+        renderModelsView();
+        return;
+      }
+      if (state.view === "brands") {
         renderBrandsView();
         return;
       }
-
+      if (state.view === "lines") {
+        renderLinesView();
+        return;
+      }
+      if (state.view === "baseModels") {
+        renderBaseModelsView();
+        return;
+      }
       renderModelsView();
     }
-
     function renderBrandsView() {
       const appView = document.getElementById("appView");
       const groupsInCat = state.groups.filter(
