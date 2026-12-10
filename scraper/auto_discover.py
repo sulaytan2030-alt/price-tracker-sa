@@ -370,5 +370,3 @@ def fetch_candidates_via_zenrows(query_text: str) -> List[Dict[str, Any]]:
             break
 
     return results
-if __name__ == "__main__":
-    run_discovery()
