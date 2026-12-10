@@ -63,7 +63,7 @@ def _fetch_via_zenrows(url: str, timeout: int = 45) -> str | None:
 
 def fetch_html(url: str, timeout: int = 20, retries: int = 2) -> str:
     domain = urlparse(url).netloc.lower()
-    use_zenrows_first = any(k in domain for k in ("noon.com", "jarir.com", "extra.com", "amazon.sa"))
+    use_zenrows_first = any(k in domain for k in ("noon.com", "jarir.com", "extra.com"))
     last_err = None
 
     for attempt in range(1, retries + 1):
@@ -89,17 +89,9 @@ def fetch_html(url: str, timeout: int = 20, retries: int = 2) -> str:
             return resp.text
         except Exception as e:
             last_err = e
-            if not use_zenrows_first and attempt == retries:
-                try:
-                    zen_html = _fetch_via_zenrows(url, timeout=max(timeout, 45))
-                    if zen_html:
-                        return zen_html
-                except Exception as zen_err:
-                    last_err = zen_err
             if attempt < retries:
                 time.sleep(2)
     raise last_err
-
 
 def extract_json_ld_price(soup: BeautifulSoup) -> float | None:
     for script in soup.find_all("script", type="application/ld+json"):
