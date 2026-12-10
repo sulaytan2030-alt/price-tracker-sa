@@ -321,80 +321,8 @@ def unwrap_google_url(url: str) -> str:
         pass
     return url
 
+#def fetch_candidates_via_zenrows this
 
-def fetch_candidates_via_zenrows(query_text: str) -> List[Dict[str, Any]]:
-    if not ZENROWS_API_KEY:
-        print("تنبيه: ZENROWS_API_KEY غير مضبوط.")
-        return []
-
-    q_param = httpx.QueryParams({"q": f"{query_text} سعر السعودية"})["q"]
-    search_url = f"https://www.google.com/search?q={q_param}&hl=ar&gl=sa&num=20"
-
-    try:
-        with httpx.Client(timeout=30.0, follow_redirects=True) as client:
-            resp = client.get(
-                "https://api.zenrows.com/v1/",
-                params={
-                    "apikey": ZENROWS_API_KEY,
-                    "url": search_url,
-                    "js_render": "true",
-                    "premium_proxy": "true",
-                },
-            )
-            if resp.status_code != 200:
-                print(f"فشل طلب ZenRows برمز حالة: {resp.status_code}")
-                return []
-            html = resp.text
-    except Exception as e:
-        print(f"خطأ أثناء الاتصال بـ ZenRows: {e}")
-        return []
-
-    raw_links = re.findall(r'href=["\'](https?://[^"\']+|/url\?[^"\']+)["\']', html)
-    results: List[Dict[str, Any]] = []
-    seen_urls = set()
-
-    for raw_url in raw_links:
-        url = unwrap_google_url("https://www.google.com" + raw_url if raw_url.startswith("/") else raw_url)
-        domain = normalize_domain(url)
-        if not domain or domain not in ALLOWED_STORES:
-            continue
-
-        lower_url = url.lower()
-        if any(bad in lower_url for bad in [
-            "google.", "youtube.", "/search", "/cart", "/checkout",
-            "/login", "/account", "/wishlist", "/category", "/categories", "/brand"
-        ]):
-            continue
-
-        if url in seen_urls:
-            continue
-        seen_urls.add(url)
-
-        path_parts = [p for p in urlparse(url).path.strip("/").split("/") if p]
-        slug = path_parts[-1] if path_parts else ""
-        # إزالة الامتدادات مثل .html أو .php
-        slug_clean = re.sub(r"\.(html?|php|aspx)$", "", slug, flags=re.IGNORECASE)
-        readable_title = re.sub(r"[-_+]+", " ", slug_clean).strip()
-
-        # دمج نص البحث إذا كان الرابط مجرد رقم أو كود قصير
-        if len(readable_title) < 6 or readable_title.isdigit():
-            title_for_parsing = f"{query_text} {readable_title}".strip()
-        else:
-            title_for_parsing = f"{query_text} - {readable_title}".strip()
-
-        results.append(
-            {
-                "raw_title": title_for_parsing[:180],
-                "product_url": url,
-                "platform": domain,
-                "price": None,
-                "image_url": None,
-            }
-        )
-        if len(results) >= 15:
-            break
-
-    return results
 def get_supabase_client() -> Client:
     url = os.environ.get("SUPABASE_URL", "").strip()
     key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
