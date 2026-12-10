@@ -233,8 +233,13 @@ def scrape_product(url: str, timeout: int = 15) -> dict:
                         break
                 if price is not None:
                     break
+                    
+
+        if price is not None and price <= 1500:
+            price = None
 
         result["price"] = price
+
 
     except Exception as exc:
         result["status"] = "error"
