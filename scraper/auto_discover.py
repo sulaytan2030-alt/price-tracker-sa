@@ -421,6 +421,36 @@ def get_active_queries(db: Client) -> List[Dict[str, Any]]:
     rows = resp.data or []
     print(f"عدد عبارات البحث النشطة في search_queries: {len(rows)}", flush=True)
     return rows
+def upsert_candidates_to_store_offers(
+    db: Client, candidates: List[Dict[str, Any]], query_row: Dict[str, Any]
+) -> int:
+    if not candidates:
+        return 0
+
+    category = query_row.get("category") or "mobiles"
+    brand = query_row.get("brand") or "Apple"
+    query_text = query_row.get("query_text") or ""
+
+    payloads = []
+    for item in candidates:
+        payloads.append(
+            {
+                "raw_title": item["raw_title"],
+                "product_url": item["product_url"],
+                "store_domain": item["platform"],
+                "platform": item["platform"],
+                "category": category,
+                "brand": brand,
+                "search_query": query_text,
+            }
+        )
+
+    try:
+        db.table("store_offers").upsert(payloads, on_conflict="product_url").execute()
+        return len(payloads)
+    except Exception as e:
+        print(f"تعذر رفع المرشحين إلى store_offers: {e}", flush=True)
+        return 0
 
 def run_discovery() -> None:
     print("=== START AUTO DISCOVERY ===", flush=True)
