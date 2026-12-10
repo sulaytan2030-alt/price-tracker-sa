@@ -52,7 +52,7 @@ def insert_price_history(offer_id: str, item: dict) -> None:
         "scraped_at": item.get("scraped_at"),
     }
 
-    endpoint = f"{SUPABASE_URL}/price_history"
+    endpoint = f"{SUPABASE_URL}/rest/v1/price_history"
     resp = requests.post(endpoint, headers=HEADERS, json=payload, timeout=15)
     if not resp.ok:
         print("Supabase history error:", resp.status_code, resp.text)
