@@ -706,27 +706,67 @@
     }
 
     function detectBrand(offer) {
-      if (offer.brand) return String(offer.brand).trim();
-      const t = (offer.raw_title || "").trim();
-      const lower = t.toLowerCase();
-
-      const knownBrands = [
-        ["Apple", /\b(apple|iphone|ipad|macbook|airpods|watch|ابل|ايفون)\b/i],
-        ["Samsung", /\b(samsung|galaxy|سامسونج|جالكسي)\b/i],
-        ["Huawei", /\b(huawei|honor|هواوي|اونر)\b/i],
-        ["Xiaomi", /\b(xiaomi|redmi|poco|شاومي)\b/i],
-        ["Sony", /\b(sony|playstation|سوني)\b/i],
-        ["LG", /\b(lg|ال جي)\b/i],
-        ["Almarai", /\b(almarai|المراعي)\b/i]
-      ];
-
-      for (const [brandName, regex] of knownBrands) {
-        if (regex.test(lower)) return brandName;
-      }
-
-      const firstToken = t.split(/\s+/)[0];
-      return firstToken ? firstToken.charAt(0).toUpperCase() + firstToken.slice(1) : "ماركات أخرى";
+  if (offer.brand) {
+    const rawBrand = String(offer.brand).trim();
+    if (["apple", "ابل", "أبل"].includes(rawBrand.toLowerCase())) {
+      return "Apple";
     }
+    return rawBrand;
+  }
+
+  const title = (offer.raw_title || "").trim();
+  const normalized = title
+    .toLowerCase()
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/ى/g, "ي");
+
+  const brandGroups = [
+    {
+      name: "Apple",
+      keywords: ["apple", "iphone", "ipad", "macbook", "airpods", "apple watch", "ابل", "ايفون", "ايباد", "ماك بوك", "ايربودز", "ابل ووتش"]
+    },
+    {
+      name: "Samsung",
+      keywords: ["samsung", "galaxy", "سامسونج", "جالكسي", "جلاكسي"]
+    },
+    {
+      name: "Huawei",
+      keywords: ["huawei", "honor", "هواوي", "اونر"]
+    },
+    {
+      name: "Xiaomi",
+      keywords: ["xiaomi", "redmi", "poco", "شاومي", "ريدمي", "بوكو"]
+    },
+    {
+      name: "Sony",
+      keywords: ["sony", "playstation", "سوني", "بلايستيشن", "بلاي ستيشن"]
+    },
+    {
+      name: "LG",
+      keywords: ["lg", "ال جي", "الجي"]
+    }
+  ];
+
+  for (const group of brandGroups) {
+    const matched = group.keywords.some((word) => {
+      if (word === "lg") {
+        return /(^|[\s\-_/|])lg($|[\s\-_/|])/i.test(normalized);
+      }
+      return normalized.includes(word);
+    });
+    if (matched) {
+      return group.name;
+    }
+  }
+
+  const firstWord = title.split(/\s+/)[0];
+  if (!firstWord) return "ماركات أخرى";
+  if (["apple", "ابل", "أبل"].includes(firstWord.toLowerCase())) {
+    return "Apple";
+  }
+  return firstWord;
+}
 
     function extractSpecs(title) {
       const text = title || "";
