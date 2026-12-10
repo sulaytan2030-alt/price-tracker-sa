@@ -300,7 +300,7 @@ def fetch_candidates_via_zenrows(query_text: str) -> List[Dict[str, Any]]:
                         "image_url": None,
                     }
                 )
-                if found_for_store >= 10:
+                if found_for_store >= 40:
                     break
 
             print(f"[{store_domain}] روابط منتجات مستخرجة: {found_for_store}", flush=True)
