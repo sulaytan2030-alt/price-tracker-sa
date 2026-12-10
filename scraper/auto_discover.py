@@ -298,7 +298,14 @@ def fetch_candidates_via_zenrows(query_text: str) -> List[Dict[str, Any]]:
                     continue
 
                 lower_url = clean_url.lower()
-                is_product = ("/p/" in lower_url) or ("/product" in lower_url) or ("-html.html" in lower_url)
+                if any(lower_url.endswith(ext) for ext in (".css", ".js", ".png", ".jpg", ".svg", ".webp")):
+                    continue
+
+                is_product = (
+                    ("/p/" in lower_url)
+                    or ("/product/" in lower_url)
+                    or (domain == "jarir.com" and lower_url.endswith(".html") and "/catalogsearch/" not in lower_url)
+                )
                 if not is_product:
                     continue
 
