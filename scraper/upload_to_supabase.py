@@ -59,6 +59,9 @@ def insert_price_history(offer_id: str, item: dict) -> None:
     resp.raise_for_status()
 
 
+MIN_VALID_PRICE = 1500.0
+
+
 def upload_results(json_path: str = "results.json") -> None:
     with open(json_path, "r", encoding="utf-8") as f:
         items = json.load(f)
@@ -69,16 +72,27 @@ def upload_results(json_path: str = "results.json") -> None:
 
     uploaded = 0
     history_added = 0
+    skipped_low_price = 0
 
     for item in items:
+        price = item.get("price")
+        if price is not None and float(price) < MIN_VALID_PRICE:
+            skipped_low_price += 1
+            print(f"Skipped low-price item ({price} SAR): {item.get('url')}")
+            continue
+
         offer_row = upsert_offer(item)
         if offer_row:
             uploaded += 1
-            if item.get("status") == "ok" and item.get("price") is not None:
+            if item.get("status") == "ok" and price is not None:
                 insert_price_history(offer_row["id"], item)
                 history_added += 1
 
-    print(f"Done! Upserted {uploaded}/{len(items)} offers | Added {history_added} price_history rows.")
+    print(
+        f"Done! Upserted {uploaded}/{len(items)} offers | "
+        f"Added {history_added} price_history rows | "
+        f"Skipped {skipped_low_price} low-price items."
+    )
 
 
 if __name__ == "__main__":
