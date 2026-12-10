@@ -993,9 +993,32 @@
       renderAll();
     }
 
+    // في state أضف:
+    // selectedLine: null,
+    // selectedBaseModel: null,
+
     function selectBrand(brandName) {
       pushHistory();
       state.selectedBrand = brandName;
+      state.selectedLine = null;
+      state.selectedBaseModel = null;
+      state.selectedSpecKey = null;
+      state.view = "lines";
+      renderAll();
+    }
+
+    function selectLine(lineName) {
+      pushHistory();
+      state.selectedLine = lineName;
+      state.selectedBaseModel = null;
+      state.selectedSpecKey = null;
+      state.view = "baseModels";
+      renderAll();
+    }
+
+    function selectBaseModel(baseModelName) {
+      pushHistory();
+      state.selectedBaseModel = baseModelName;
       state.selectedSpecKey = null;
       state.view = "models";
       renderAll();
