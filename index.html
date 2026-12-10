@@ -768,49 +768,112 @@
   return firstWord;
 }
 
+    function normalizeArabicAndEnglishSpecs(str) {
+      return String(str || "")
+        .toLowerCase()
+        .replace(/[أإآ]/g, "ا")
+        .replace(/ة/g, "ه")
+        .replace(/ى/g, "ي")
+        .replace(/تيرابايت|تيرا/g, " tb ")
+        .replace(/جيجابايت|جيجا بايت|جيجا/g, " gb ")
+        .replace(/ايفون|آيفون/g, " iphone ")
+        .replace(/برو ماكس|بروماكس/g, " pro max ")
+        .replace(/برو/g, " pro ")
+        .replace(/بلس/g, " plus ")
+        .replace(/ميني/g, " mini ")
+        .replace(/عنابي|برغندي/g, " burgundy ")
+        .replace(/اسود/g, " black ")
+        .replace(/ابيض/g, " white ")
+        .replace(/ازرق/g, " blue ")
+        .replace(/اخضر/g, " green ")
+        .replace(/ذهبي/g, " gold ")
+        .replace(/فضي/g, " silver ")
+        .replace(/تيتانيوم/g, " titanium ")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
     function extractSpecs(title) {
-      const text = title || "";
-      const storageMatch = text.match(/\b(\d+\s*(?:TB|GB|تيرا|جيجا))\b/i);
-      const ramMatch = text.match(/\b(\d+\s*GB)\s*(?:RAM|رام)\b/i);
-      const screenMatch = text.match(/\b(\d+(?:\.\d+)?\s*(?:inch|inches|بوصة|انش))\b/i);
-      const colorMatch = text.match(/\b(black|white|blue|green|red|gold|silver|titanium|burgundy|natural|desert|أسود|أبيض|أزرق|أخضر|ذهبي|فضي)\b/i);
-      const netMatch = text.match(/\b(5G|4G|Wi-Fi|Cellular)\b/i);
+      const norm = normalizeArabicAndEnglishSpecs(title);
+
+      const storageMatch = norm.match(/\b(\d+\s*(?:tb|gb))\b/i);
+      const ramMatch = norm.match(/\b(\d+\s*gb)\s*(?:ram|رام)\b/i);
+      const screenMatch = norm.match(/\b(\d+(?:\.\d+)?)\s*(?:inch|inches|بوصة|انش)\b/i);
+      const colorMatch = norm.match(/\b(burgundy|black|white|blue|green|gold|silver|titanium|natural|desert)\b/i);
+      const netMatch = norm.match(/\b(5g|4g)\b/i);
 
       return {
         storage: storageMatch ? storageMatch[1].toUpperCase().replace(/\s+/g, "") : null,
         ram: ramMatch ? `${ramMatch[1].toUpperCase().replace(/\s+/g, "")} RAM` : null,
-        screen: screenMatch ? screenMatch[1] : null,
+        screen: screenMatch ? `${screenMatch[1]} بوصة` : null,
         color: colorMatch ? colorMatch[1].toLowerCase() : null,
         network: netMatch ? netMatch[1].toUpperCase() : null
       };
     }
 
-    function buildModelName(title, brand) {
-      let clean = (title || "").trim();
-      if (!clean) return "منتج غير مسمى";
-      // إزالة الكلمات الإضافية العامة مع الحفاظ على الموديل والسعة واللون لعدم الدمج الخاطئ
-      clean = clean
-        .replace(/\b(international\s*version|نسخة\s*عالمية|ضمان\s*سنتين|شحن\s*مجاني)\b/gi, "")
-        .replace(/\s{2,}/g, " ")
-        .trim();
+    function translateColorAr(colorKey) {
+      const map = {
+        burgundy: "عنابي",
+        black: "أسود",
+        white: "أبيض",
+        blue: "أزرق",
+        green: "أخضر",
+        gold: "ذهبي",
+        silver: "فضي",
+        titanium: "تيتانيوم",
+        natural: "تيتانيوم طبيعي",
+        desert: "تيتانيوم صحراوي"
+      };
+      return map[colorKey] || colorKey;
+    }
 
-      if (brand && !clean.toLowerCase().startsWith(brand.toLowerCase())) {
-        return `${brand} ${clean}`;
+    function buildModelName(title, brand, specs) {
+      const norm = normalizeArabicAndEnglishSpecs(title);
+
+      // استخراج موديل آيفون بدقة إذا وجد
+      const iphoneMatch = norm.match(/\biphone\s+(\d+(?:\s*(?:pro\s*max|pro|plus|mini|air|e))?)\b/i);
+      let baseModel = "";
+
+      if (iphoneMatch) {
+        const suffix = iphoneMatch[1]
+          .split(/\s+/)
+          .map((w) => (w ? w.charAt(0).toUpperCase() + w.slice(1) : ""))
+          .join(" ");
+        baseModel = `iPhone ${suffix}`;
+      } else {
+        // تنظيف العنوان العام من أسماء المتاجر والزوائد
+        let clean = (title || "")
+          .replace(/-\s*مكتبة\s*جرير.*$/i, "")
+          .replace(/\|\s*الصندوق\s*الأسود.*$/i, "")
+          .replace(/\|\s*المخازن\s*السوداء.*$/i, "")
+          .replace(/\b(international\s*version|النسخة\s*الدولية|نسخة\s*عالمية|ضمان\s*سنتين)\b/gi, "")
+          .replace(/\s+/g, " ")
+          .trim();
+        baseModel = clean || "منتج غير مسمى";
       }
-      return clean;
+
+      const parts = [baseModel];
+      if (specs && specs.storage) parts.push(specs.storage);
+      if (specs && specs.color) parts.push(translateColorAr(specs.color));
+
+      return parts.join(" - ");
     }
 
     function buildStrictSpecKey(category, brand, modelName, specs) {
-      // بصمة صارمة تمنع دمج سعات أو ألوان أو إصدارات مختلفة
-      const parts = [
+      // مفتاح صارم يجمع فقط نفس الموديل + نفس السعة + نفس اللون
+      const basePart = modelName
+        .toLowerCase()
+        .replace(/\s*-\s*(256gb|512gb|1tb|2tb).*$/i, "")
+        .replace(/[^a-z0-9\u0600-\u06ff]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+
+      return [
         category,
         brand.toLowerCase(),
-        modelName.toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, "-"),
-        specs.storage || "std-storage",
-        specs.color || "std-color",
-        specs.network || "std-net"
-      ];
-      return parts.join("|");
+        basePart || "model",
+        specs.storage || "no-storage",
+        specs.color || "no-color"
+      ].join("|");
     }
 
     function rebuildGroups() {
@@ -820,15 +883,14 @@
         const category = detectCategory(offer);
         const brand = detectBrand(offer);
         const specs = extractSpecs(offer.raw_title);
-        const modelName = buildModelName(offer.raw_title, brand);
+        const modelName = buildModelName(offer.raw_title, brand, specs);
         const specKey = buildStrictSpecKey(category, brand, modelName, specs);
 
         const specSummaryItems = [];
         if (specs.storage) specSummaryItems.push(`السعة: ${specs.storage}`);
+        if (specs.color) specSummaryItems.push(`اللون: ${translateColorAr(specs.color)}`);
         if (specs.ram) specSummaryItems.push(`الرام: ${specs.ram}`);
         if (specs.screen) specSummaryItems.push(`الشاشة: ${specs.screen}`);
-        if (specs.color) specSummaryItems.push(`اللون: ${specs.color}`);
-        if (specs.network) specSummaryItems.push(`الاتصال: ${specs.network}`);
 
         if (!map.has(specKey)) {
           map.set(specKey, {
@@ -858,7 +920,6 @@
 
       state.groups = groups;
     }
-
     /**
      * =========================================================
      * 4) التنقل والبحث والعرض الهرمي
