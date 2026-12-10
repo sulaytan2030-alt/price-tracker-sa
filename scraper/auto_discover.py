@@ -230,57 +230,92 @@ def upsert_offer(
         ).execute()
 
 
+from urllib.parse import urlparse, urljoin, quote_plus
+
+
 def fetch_candidates_via_zenrows(query_text: str) -> List[Dict[str, Any]]:
     if not ZENROWS_API_KEY:
-        return []
-    search_url = f"https://www.google.com/search?q={httpx.QueryParams({'q': f'{query_text} سعر السعودية'})['q']}&hl=ar&gl=sa"
-    try:
-        with httpx.Client(timeout=25.0, follow_redirects=True) as client:
-            resp = client.get(
-                "https://api.zenrows.com/v1/",
-                params={
-                    "apikey": ZENROWS_API_KEY,
-                    "url": search_url,
-                    "js_render": "true",
-                    "premium_proxy": "true",
-                },
-            )
-            if resp.status_code != 200:
-                return []
-            html = resp.text
-    except Exception:
+        print("تنبيه: ZENROWS_API_KEY غير مضبوط.")
         return []
 
-    links = re.findall(r'href=["\'](https?://[^"\']+)["\']', html)
+    encoded_q = quote_plus(query_text)
+    store_search_targets = [
+        ("jarir.com", f"https://www.jarir.com/sa-en/catalogsearch/result?q={encoded_q}"),
+        ("extra.com", f"https://www.extra.com/en-sa/search/?text={encoded_q}"),
+        ("amazon.sa", f"https://www.amazon.sa/s?k={encoded_q}"),
+    ]
+
     results: List[Dict[str, Any]] = []
     seen_urls = set()
 
-    for url in links:
-        domain = normalize_domain(url)
-        if not domain or domain not in ALLOWED_STORES:
-            continue
-        if any(bad in url.lower() for bad in ["google.", "youtube.", "/search", "/cart", "/login"]):
-            continue
-        if url in seen_urls:
-            continue
-        seen_urls.add(url)
+    with httpx.Client(timeout=35.0, follow_redirects=True) as client:
+        for store_domain, target_url in store_search_targets:
+            try:
+                resp = client.get(
+                    "https://api.zenrows.com/v1/",
+                    params={
+                        "apikey": ZENROWS_API_KEY,
+                        "url": target_url,
+                        "js_render": "true",
+                        "premium_proxy": "true",
+                    },
+                )
+                print(f"[{store_domain}] status={resp.status_code} | length={len(resp.text)}")
+                if resp.status_code != 200:
+                    continue
+                html = resp.text
+            except Exception as e:
+                print(f"[{store_domain}] خطأ: {e}")
+                continue
 
-        slug = urlparse(url).path.strip("/").split("/")[-1]
-        readable_title = re.sub(r"[-_]+", " ", slug).strip() or f"{query_text} - {domain}"
-        results.append(
-            {
-                "raw_title": readable_title[:180],
-                "product_url": url,
-                "platform": domain,
-                "price": None,
-                "image_url": None,
-            }
-        )
-        if len(results) >= 15:
-            break
+            raw_links = re.findall(r'href=["\']([^"\']+)["\']', html)
+            found_for_store = 0
+
+            for href in raw_links:
+                full_url = urljoin(f"https://www.{store_domain}", href)
+                clean_url = full_url.split("?")[0].split("#")[0]
+                domain = normalize_domain(clean_url)
+                if domain != store_domain:
+                    continue
+
+                lower_url = clean_url.lower()
+                is_product = False
+                if store_domain == "jarir.com" and lower_url.endswith(".html") and "/sa-" in lower_url:
+                    is_product = True
+                elif store_domain == "extra.com" and "/p/" in lower_url:
+                    is_product = True
+                elif store_domain == "amazon.sa" and "/dp/" in lower_url:
+                    is_product = True
+
+                if not is_product or clean_url in seen_urls:
+                    continue
+
+                seen_urls.add(clean_url)
+                slug = urlparse(clean_url).path.strip("/").split("/")[-1]
+                slug_clean = re.sub(r"\.(html?|php|aspx)$", "", slug, flags=re.IGNORECASE)
+                readable_title = re.sub(r"[-_+]+", " ", slug_clean).strip()
+                title_for_parsing = (
+                    f"{query_text} - {readable_title}"
+                    if len(readable_title) > 5
+                    else query_text
+                )
+
+                results.append(
+                    {
+                        "raw_title": title_for_parsing[:180],
+                        "product_url": clean_url,
+                        "platform": store_domain,
+                        "price": None,
+                        "image_url": None,
+                    }
+                )
+                found_for_store += 1
+                if found_for_store >= 5:
+                    break
+
+            print(f"[{store_domain}] تم اكتشاف {found_for_store} رابط لـ {query_text}")
 
     return results
-
 
 from urllib.parse import urlparse, parse_qs, unquote
 
