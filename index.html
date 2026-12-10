@@ -958,6 +958,8 @@
         view: state.view,
         selectedCategory: state.selectedCategory,
         selectedBrand: state.selectedBrand,
+        selectedLine: state.selectedLine,
+        selectedBaseModel: state.selectedBaseModel,
         selectedSpecKey: state.selectedSpecKey
       });
     }
@@ -971,14 +973,17 @@
       state.view = prev.view;
       state.selectedCategory = prev.selectedCategory;
       state.selectedBrand = prev.selectedBrand;
+      state.selectedLine = prev.selectedLine;
+      state.selectedBaseModel = prev.selectedBaseModel;
       state.selectedSpecKey = prev.selectedSpecKey;
       renderAll();
     }
-
     function resetToHome() {
       state.historyStack = [];
       state.selectedCategory = "all";
       state.selectedBrand = null;
+      state.selectedLine = null;
+      state.selectedBaseModel = null;
       state.selectedSpecKey = null;
       state.view = "brands";
       renderAll();
@@ -988,6 +993,8 @@
       pushHistory();
       state.selectedCategory = catId;
       state.selectedBrand = null;
+      state.selectedLine = null;
+      state.selectedBaseModel = null;
       state.selectedSpecKey = null;
       state.view = "brands";
       renderAll();
