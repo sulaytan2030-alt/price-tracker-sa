@@ -411,6 +411,17 @@ def get_supabase_client() -> Client:
     if not url or not key:
         raise RuntimeError("SUPABASE_URL أو SUPABASE_SERVICE_ROLE_KEY غير مضبوط.")
     return create_client(url, key)
+def get_active_queries(db: Client) -> List[Dict[str, Any]]:
+    resp = (
+        db.table("search_queries")
+        .select("*")
+        .eq("is_active", True)
+        .execute()
+    )
+    rows = resp.data or []
+    print(f"عدد عبارات البحث النشطة في search_queries: {len(rows)}", flush=True)
+    return rows
+
 def run_discovery() -> None:
     print("=== START AUTO DISCOVERY ===", flush=True)
     db = get_supabase_client()
