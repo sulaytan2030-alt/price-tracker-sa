@@ -49,12 +49,20 @@ def clean_product_title(raw_title: str | None) -> str | None:
 
 
 def _fetch_via_zenrows(url: str, timeout: int = 45) -> str | None:
-    zen_key = os.getenv("ZENROWS_API_KEY", "").strip() or os.getenv("SCRAPER_API_KEY", "").strip()
+    zen_key = (
+        os.getenv("ZENROWS_API_KEY", "").strip()
+        or os.getenv("SCRAPER_API_KEY", "").strip()
+    )
     if not zen_key:
         return None
+
+    extra_params = "&js_render=true"
+    if "extra.com" in url.lower():
+        extra_params += "&premium_proxy=true"
+
     zenrows_url = (
         f"https://api.zenrows.com/v1/?apikey={zen_key}"
-        f"&url={quote(url, safe='')}&js_render=true"
+        f"&url={quote(url, safe='')}{extra_params}"
     )
     resp = requests.get(zenrows_url, timeout=max(timeout, 45))
     resp.raise_for_status()
