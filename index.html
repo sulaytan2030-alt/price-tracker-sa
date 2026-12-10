@@ -1044,14 +1044,23 @@
 
     function getFilteredGroups() {
       return state.groups.filter((g) => {
-        const matchCat = state.selectedCategory === "all" || state.selectedCategory === "deals" || g.category === state.selectedCategory;
+        const matchCat =
+          state.selectedCategory === "all" ||
+          state.selectedCategory === "deals" ||
+          g.category === state.selectedCategory;
         const matchBrand = !state.selectedBrand || g.brand === state.selectedBrand;
+        const matchLine = !state.selectedLine || g.productLine === state.selectedLine;
+        const matchBaseModel =
+          !state.selectedBaseModel || g.baseModel === state.selectedBaseModel;
         const matchSearch =
           !state.searchQuery ||
-          `${g.brand} ${g.modelName} ${g.specsSummary} ${g.offers.map((o) => o.store_domain).join(" ")}`
+          `${g.brand} ${g.productLine} ${g.baseModel} ${g.modelName} ${g.specsSummary} ${g.offers
+            .map((o) => o.store_domain)
+            .join(" ")}`
             .toLowerCase()
             .includes(state.searchQuery);
-        return matchCat && matchBrand && matchSearch;
+
+        return matchCat && matchBrand && matchLine && matchBaseModel && matchSearch;
       });
     }
 
