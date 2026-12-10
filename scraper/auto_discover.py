@@ -405,7 +405,12 @@ def fetch_candidates_via_zenrows(query_text: str) -> List[Dict[str, Any]]:
             break
 
     return results
-
+def get_supabase_client() -> Client:
+    url = os.environ.get("SUPABASE_URL", "").strip()
+    key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    if not url or not key:
+        raise RuntimeError("SUPABASE_URL أو SUPABASE_SERVICE_ROLE_KEY غير مضبوط.")
+    return create_client(url, key)
 def run_discovery() -> None:
     print("=== START AUTO DISCOVERY ===", flush=True)
     db = get_supabase_client()
