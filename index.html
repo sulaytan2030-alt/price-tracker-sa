@@ -953,15 +953,36 @@
      * 4) التنقل والبحث والعرض الهرمي
      * =========================================================
      */
-    function pushHistory() {
-      state.historyStack.push({
+    function buildSnapshot() {
+      return {
         view: state.view,
         selectedCategory: state.selectedCategory,
         selectedBrand: state.selectedBrand,
         selectedLine: state.selectedLine,
         selectedBaseModel: state.selectedBaseModel,
         selectedSpecKey: state.selectedSpecKey
-      });
+      };
+    }
+
+    function applySnapshot(snap) {
+      if (!snap) return;
+      state.view = snap.view || "brands";
+      state.selectedCategory = snap.selectedCategory || "all";
+      state.selectedBrand = snap.selectedBrand || null;
+      state.selectedLine = snap.selectedLine || null;
+      state.selectedBaseModel = snap.selectedBaseModel || null;
+      state.selectedSpecKey = snap.selectedSpecKey || null;
+      renderAll();
+    }
+
+    function pushHistory() {
+      const currentSnap = buildSnapshot();
+      state.historyStack.push(currentSnap);
+      try {
+        window.history.pushState(currentSnap, "", window.location.href);
+      } catch (e) {
+        // تجاهل في حال قيد أمان للمتصفح
+      }
     }
 
     function goBack() {
@@ -970,14 +991,18 @@
         resetToHome();
         return;
       }
-      state.view = prev.view;
-      state.selectedCategory = prev.selectedCategory;
-      state.selectedBrand = prev.selectedBrand;
-      state.selectedLine = prev.selectedLine;
-      state.selectedBaseModel = prev.selectedBaseModel;
-      state.selectedSpecKey = prev.selectedSpecKey;
-      renderAll();
+      applySnapshot(prev);
     }
+
+    window.addEventListener("popstate", (event) => {
+      if (event.state && event.state.view) {
+        state.historyStack.pop();
+        applySnapshot(event.state);
+      } else if (state.historyStack.length > 0) {
+        const prev = state.historyStack.pop();
+        applySnapshot(prev);
+      }
+    });
     function resetToHome() {
       state.historyStack = [];
       state.selectedCategory = "all";
