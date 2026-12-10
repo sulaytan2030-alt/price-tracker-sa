@@ -253,8 +253,9 @@ def fetch_candidates_via_zenrows(query_text: str) -> List[Dict[str, Any]]:
 
     encoded_q = quote_plus(query_text.strip())
     store_search_targets = [
-        ("amazon.sa", f"https://www.amazon.sa/s?k={encoded_q}"),
-        ("extra.com", f"https://www.extra.com/en-sa/search/?q={encoded_q}"),
+        ("jarir.com", f"https://www.jarir.com/sa-en/catalogsearch/result/?q={encoded_q}"),
+        ("blackbox.com.sa", f"https://www.blackbox.com.sa/ar/catalogsearch/result/?q={encoded_q}"),
+        ("noon.com", f"https://www.noon.com/saudi-en/search/?q={encoded_q}"),
     ]
 
     results: List[Dict[str, Any]] = []
