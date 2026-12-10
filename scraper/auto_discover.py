@@ -248,7 +248,7 @@ def fetch_candidates_via_zenrows(query_text: str) -> List[Dict[str, Any]]:
     results: List[Dict[str, Any]] = []
     seen_urls = set()
 
-    with httpx.Client(timeout=35.0, follow_redirects=True) as client:
+    with httpx.Client(timeout=150.0, follow_redirects=True) as client:
         for store_domain, target_url in store_search_targets:
             try:
                 resp = client.get(
