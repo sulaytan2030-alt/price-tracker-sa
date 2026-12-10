@@ -1117,6 +1117,102 @@
       }
       renderModelsView();
     }
+    function renderLinesView() {
+      const appView = document.getElementById("appView");
+      const items = state.groups.filter(
+        (g) =>
+          (state.selectedCategory === "all" || state.selectedCategory === "deals" || g.category === state.selectedCategory) &&
+          (!state.selectedBrand || g.brand === state.selectedBrand)
+      );
+
+      const lineMap = new Map();
+      for (const g of items) {
+        if (!lineMap.has(g.productLine)) {
+          lineMap.set(g.productLine, { line: g.productLine, count: 0, minPrice: g.minPrice });
+        }
+        const entry = lineMap.get(g.productLine);
+        entry.count += 1;
+        if (g.minPrice < entry.minPrice) entry.minPrice = g.minPrice;
+      }
+
+      const lines = Array.from(lineMap.values());
+      appView.innerHTML = `
+        <div class="section-head">
+          <h2 class="section-title">أقسام ${escapeHtml(state.selectedBrand || "")}</h2>
+          <span class="section-meta">${lines.length} فئة</span>
+        </div>
+        <div class="grid">
+          ${lines
+            .map(
+              (l) => `
+            <div class="card" onclick="selectLine('${escapeAttr(l.line)}')">
+              <div>
+                <div class="badge-row" style="margin-bottom:10px;">
+                  <span class="badge badge-primary">${escapeHtml(state.selectedBrand || "")}</span>
+                  <span class="badge">${l.count} نسخة</span>
+                </div>
+                <div class="card-title">${escapeHtml(l.line)}</div>
+              </div>
+              <div class="price-row">
+                <span class="price-sub">يبدأ من</span>
+                <span class="price-main">${formatPrice(l.minPrice)} ر.س</span>
+              </div>
+            </div>
+          `
+            )
+            .join("")}
+        </div>
+      `;
+    }
+
+    function renderBaseModelsView() {
+      const appView = document.getElementById("appView");
+      const items = state.groups.filter(
+        (g) =>
+          (state.selectedCategory === "all" || state.selectedCategory === "deals" || g.category === state.selectedCategory) &&
+          (!state.selectedBrand || g.brand === state.selectedBrand) &&
+          (!state.selectedLine || g.productLine === state.selectedLine)
+      );
+
+      const modelMap = new Map();
+      for (const g of items) {
+        if (!modelMap.has(g.baseModel)) {
+          modelMap.set(g.baseModel, { baseModel: g.baseModel, variantsCount: 0, minPrice: g.minPrice });
+        }
+        const entry = modelMap.get(g.baseModel);
+        entry.variantsCount += 1;
+        if (g.minPrice < entry.minPrice) entry.minPrice = g.minPrice;
+      }
+
+      const models = Array.from(modelMap.values());
+      appView.innerHTML = `
+        <div class="section-head">
+          <h2 class="section-title">موديلات ${escapeHtml(state.selectedLine || "")}</h2>
+          <span class="section-meta">${models.length} موديل</span>
+        </div>
+        <div class="grid">
+          ${models
+            .map(
+              (m) => `
+            <div class="card" onclick="selectBaseModel('${escapeAttr(m.baseModel)}')">
+              <div>
+                <div class="badge-row" style="margin-bottom:10px;">
+                  <span class="badge badge-primary">${escapeHtml(state.selectedLine || "")}</span>
+                  <span class="badge badge-warn">${m.variantsCount} مواصفات</span>
+                </div>
+                <div class="card-title">${escapeHtml(m.baseModel)}</div>
+              </div>
+              <div class="price-row">
+                <span class="price-sub">يبدأ من</span>
+                <span class="price-main">${formatPrice(m.minPrice)} ر.س</span>
+              </div>
+            </div>
+          `
+            )
+            .join("")}
+        </div>
+      `;
+    }
     function renderBrandsView() {
       const appView = document.getElementById("appView");
       const groupsInCat = state.groups.filter(
