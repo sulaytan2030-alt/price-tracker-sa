@@ -248,25 +248,31 @@ def fetch_candidates_via_zenrows(query_text: str) -> List[Dict[str, Any]]:
     results: List[Dict[str, Any]] = []
     seen_urls = set()
 
-    with httpx.Client(timeout=150.0, follow_redirects=True) as client:
-        for store_domain, target_url in store_search_targets:
-            try:
-                resp = client.get(
-                    "https://api.zenrows.com/v1/",
-                    params={
-                        "apikey": ZENROWS_API_KEY,
-                        "url": target_url,
-                        "js_render": "true",
-                        "premium_proxy": "true",
-                    },
-                )
-                print(f"[{store_domain}] status={resp.status_code} | length={len(resp.text)}")
-                if resp.status_code != 200:
-                    continue
-                html = resp.text
-            except Exception as e:
-                print(f"[{store_domain}] خطأ: {e}")
+    with httpx.Client(timeout=120.0, follow_redirects=True) as client:
+    for store_domain, target_url in store_search_targets:
+        try:
+            resp = client.get(
+                "https://api.zenrows.com/v1/",
+                params={
+                    "apikey": ZENROWS_API_KEY,
+                    "url": target_url,
+                    "js_render": "true",
+                },
+            )
+            print(
+                f"[{store_domain}] status={resp.status_code} | length={len(resp.text)}",
+                flush=True,
+            )
+            if resp.status_code != 200:
+                print(f"[{store_domain}] رد ZenRows: {resp.text[:250]}", flush=True)
                 continue
+            html = resp.text
+        except httpx.TimeoutException:
+            print(f"[{store_domain}] انتهت المهلة (Timeout) أثناء جلب الصفحة.", flush=True)
+            continue
+        except Exception as e:
+            print(f"[{store_domain}] خطأ أثناء الاتصال بـ ZenRows: {e}", flush=True)
+            continue
 
             raw_links = re.findall(r'href=["\']([^"\']+)["\']', html)
             found_for_store = 0
