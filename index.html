@@ -3,466 +3,1234 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>مراقب أسعار المتاجر السعودية</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <title>كاشف الأسعار — مقارنة أسعار المتاجر السعودية</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
   <style>
-    body { font-family: 'Tajawal', sans-serif; background-color: #0f172a; color: #f8fafc; }
+    :root {
+      --bg: #f4f6fa;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #0f766e;
+      --primary-dark: #115e59;
+      --primary-soft: #ccfbf1;
+      --accent: #d97706;
+      --accent-soft: #fef3c7;
+      --border: #e2e8f0;
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+      --radius: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Cairo', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      min-height: 100vh;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    /* Header */
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      box-shadow: 0 2px 12px rgba(15, 23, 42, 0.03);
+    }
+
+    .header-inner {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 14px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      cursor: pointer;
+    }
+
+    .brand-logo {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--primary), #0284c7);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+      font-weight: 800;
+      box-shadow: 0 6px 16px rgba(15, 118, 110, 0.25);
+    }
+
+    .brand-title {
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .brand-sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .search-box {
+      flex: 1 1 280px;
+      max-width: 460px;
+      position: relative;
+    }
+
+    .search-box input {
+      width: 100%;
+      padding: 10px 42px 10px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      font-family: inherit;
+      font-size: 14px;
+      color: var(--text);
+      transition: 0.2s;
+    }
+
+    .search-box input:focus {
+      outline: none;
+      border-color: var(--primary);
+      background: #fff;
+      box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
+    }
+
+    .search-icon {
+      position: absolute;
+      right: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--muted);
+      font-size: 15px;
+      pointer-events: none;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 15px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+
+    .btn:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: var(--primary-dark);
+      color: #fff;
+    }
+
+    /* Container */
+    .container {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 24px 20px 60px;
+    }
+
+    /* Category Bar */
+    .cat-strip {
+      display: flex;
+      gap: 10px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      margin-bottom: 18px;
+      scrollbar-width: thin;
+    }
+
+    .cat-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 16px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+
+    .cat-pill:hover {
+      border-color: var(--primary);
+      transform: translateY(-1px);
+    }
+
+    .cat-pill.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+      box-shadow: 0 6px 16px rgba(15, 118, 110, 0.22);
+    }
+
+    /* Breadcrumb */
+    .breadcrumb {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 16px;
+      margin-bottom: 22px;
+      font-size: 13px;
+    }
+
+    .crumb {
+      color: var(--primary);
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .crumb:hover {
+      text-decoration: underline;
+    }
+
+    .crumb.current {
+      color: var(--muted);
+      cursor: default;
+      text-decoration: none;
+    }
+
+    .crumb-sep {
+      color: #94a3b8;
+    }
+
+    /* Section Headings */
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .section-title {
+      font-size: 20px;
+      font-weight: 800;
+    }
+
+    .section-meta {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    /* Grid Cards */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+      gap: 18px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      transition: 0.2s;
+      cursor: pointer;
+    }
+
+    .card:hover {
+      transform: translateY(-3px);
+      border-color: var(--primary);
+    }
+
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+
+    .badge-primary {
+      background: var(--primary-soft);
+      color: var(--primary-dark);
+      border-color: transparent;
+    }
+
+    .badge-warn {
+      background: var(--accent-soft);
+      color: #92400e;
+      border-color: transparent;
+    }
+
+    .card-title {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .specs-box {
+      background: var(--surface-alt);
+      border: 1px dashed #cbd5e1;
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 12.5px;
+      color: #334155;
+    }
+
+    .price-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+
+    .price-main {
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--primary);
+    }
+
+    .price-sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* Comparison View */
+    .compare-header {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px;
+      box-shadow: var(--shadow);
+      margin-bottom: 22px;
+    }
+
+    .compare-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 14px;
+    }
+
+    .compare-title {
+      font-size: 22px;
+      font-weight: 800;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .stat-card {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+
+    .stat-label {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .stat-val {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--text);
+      margin-top: 2px;
+    }
+
+    .table-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow-x: auto;
+      box-shadow: var(--shadow);
+      margin-bottom: 24px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 680px;
+    }
+
+    th, td {
+      padding: 14px 16px;
+      text-align: right;
+      border-bottom: 1px solid var(--border);
+      font-size: 14px;
+    }
+
+    th {
+      background: var(--surface-alt);
+      font-weight: 800;
+      color: #334155;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    .best-offer {
+      background: #f0fdfa;
+    }
+
+    .store-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: 9px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+
+    .store-link:hover {
+      background: var(--primary-dark);
+    }
+
+    .empty-state {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 40px 20px;
+      text-align: center;
+      color: var(--muted);
+    }
+
+    .notice {
+      background: var(--accent-soft);
+      border: 1px solid #fcd34d;
+      color: #78350f;
+      padding: 12px 16px;
+      border-radius: 12px;
+      font-size: 13px;
+      margin-bottom: 18px;
+    }
+
+    @media (max-width: 640px) {
+      .header-inner {
+        padding: 12px 14px;
+      }
+      .container {
+        padding: 16px 14px 48px;
+      }
+    }
   </style>
 </head>
-<body class="min-h-screen pb-16">
-
-  <!-- الهيدر -->
-  <header class="bg-slate-900 border-b border-slate-800 sticky top-0 z-10">
-    <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-4">
-      <div>
-        <h1 class="text-2xl font-extrabold text-emerald-400">مراقب الأسعار الذكي</h1>
-        <p class="text-xs text-slate-400 mt-0.5">تحديث تلقائي كل 12 ساعة عبر GitHub Actions & Supabase</p>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="brand" onclick="resetToHome()">
+        <div class="brand-logo">ك</div>
+        <div>
+          <div class="brand-title">كاشف الأسعار</div>
+          <div class="brand-sub">مقارنة دقيقة لنفس الموديل والمواصفات في السعودية</div>
+        </div>
       </div>
-      <div class="flex items-center gap-3">
-        <button onclick="loadAllData()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-4 py-2 rounded-xl text-sm font-medium transition border border-slate-700">
-          تحديث البيانات ↻
-        </button>
+
+      <div class="search-box">
+        <span class="search-icon">🔍</span>
+        <input
+          id="searchInput"
+          type="search"
+          placeholder="ابحث عن موديل، ماركة، أو مواصفة (مثال: iPhone 18 Pro Max 256GB)..."
+          oninput="handleSearch(this.value)"
+        />
+      </div>
+
+      <div class="header-actions">
+        <button class="btn" onclick="goBack()" id="backBtn" style="display:none;">← رجوع</button>
+        <button class="btn btn-primary" onclick="loadData(true)">↻ تحديث البيانات</button>
       </div>
     </div>
   </header>
 
-  <main class="max-w-6xl mx-auto px-4 mt-8 space-y-10">
+  <main class="container">
+    <!-- شريط الأقسام -->
+    <nav class="cat-strip" id="categoryStrip" aria-label="الأقسام"></nav>
 
-    <!-- بطاقات الملخص -->
-    <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-        <span class="text-slate-400 text-sm">أقل سعر متوفر حالياً</span>
-        <div id="lowest-price-val" class="text-3xl font-extrabold text-emerald-400 mt-2">--</div>
-        <div id="lowest-price-store" class="text-xs text-slate-400 mt-1">جاري التحميل...</div>
-      </div>
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-        <span class="text-slate-400 text-sm">عدد المتاجر المراقبة</span>
-        <div id="active-stores-count" class="text-3xl font-extrabold text-sky-400 mt-2">--</div>
-        <div class="text-xs text-slate-400 mt-1">روابط نشطة في قاعدة البيانات</div>
-      </div>
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-        <span class="text-slate-400 text-sm">آخر تحديث للأسعار</span>
-        <div id="last-updated-val" class="text-xl font-bold text-amber-400 mt-3">--</div>
-        <div class="text-xs text-slate-400 mt-1">بتوقيت السعودية</div>
-      </div>
-    </section>
+    <!-- المسار الهرمي -->
+    <div class="breadcrumb" id="breadcrumb"></div>
 
-    <!-- قسم مقارنة الأسعار الحية -->
-    <section>
-      <div class="flex items-center justify-between mb-4">
-        <h2 class="text-xl font-bold text-white">مقارنة الأسعار الحالية (store_offers)</h2>
-      </div>
-      <div id="offers-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div class="text-slate-400 text-sm">جاري تحميل العروض...</div>
-      </div>
-    </section>
+    <!-- تنبيه في حال عدم ضبط مفاتيح Supabase بعد -->
+    <div class="notice" id="configNotice" style="display:none;">
+      <strong>تنبيه الإعداد:</strong> لم يتم إدخال <code>SUPABASE_URL</code> أو <code>SUPABASE_ANON_KEY</code> بعد داخل ملف <code>index.html</code>. يتم حالياً عرض بيانات تجريبية توضيحية حتى تربط قاعدة البيانات الفعلية.
+    </div>
 
-    <!-- قسم البحث والاكتشاف التلقائي بالاسم -->
-    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-6">
-      <h2 class="text-xl font-bold text-white mb-1">البحث والاكتشاف التلقائي بالاسم (search_queries)</h2>
-      <p class="text-xs text-slate-400 mb-4">اكتب اسم المنتج فقط ليقوم محرك البحث التلقائي بجلب روابطه من المتاجر السعودية في التشغيل القادم.</p>
-
-      <form id="add-query-form" class="flex flex-col sm:flex-row gap-3 mb-5">
-        <input type="text" id="new-query-text" placeholder="اكتب اسم المنتج (مثال: iPhone 18 Pro Max 256GB)" required
-          class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500" />
-        <button type="submit"
-          class="bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold rounded-xl px-5 py-2.5 text-sm transition whitespace-nowrap">
-          + بحث واكتشاف تلقائي
-        </button>
-      </form>
-
-      <div id="queries-list" class="flex flex-wrap gap-2.5">
-        <div class="text-slate-400 text-sm">جاري تحميل كلمات البحث...</div>
-      </div>
-    </section>
-
-    <!-- قسم إدارة الروابط -->
-    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-6">
-      <h2 class="text-xl font-bold text-white mb-4">إدارة روابط المتابعة (tracked_urls)</h2>
-
-      <!-- نموذج إضافة رابط جديد -->
-      <form id="add-url-form" class="grid grid-cols-1 md:grid-cols-4 gap-3 mb-6">
-        <input type="text" id="new-product-name" placeholder="اسم المنتج (مثال: iPhone 18 Pro Max)" required
-          class="bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500" />
-        <input type="text" id="new-store-name" placeholder="اسم المتجر (مثال: Jarir)" required
-          class="bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500" />
-        <input type="url" id="new-url" placeholder="رابط المنتج الكامل https://..." required
-          class="bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500" />
-        <button type="submit"
-          class="bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold rounded-xl px-4 py-2.5 text-sm transition">
-          + إضافة رابط للمراقبة
-        </button>
-      </form>
-
-      <!-- جدول الروابط -->
-      <div class="overflow-x-auto">
-        <table class="w-full text-right text-sm">
-          <thead class="text-slate-400 border-b border-slate-800">
-            <tr>
-              <th class="py-3 px-3">المنتج</th>
-              <th class="py-3 px-3">المتجر</th>
-              <th class="py-3 px-3">الرابط</th>
-              <th class="py-3 px-3">الحالة</th>
-              <th class="py-3 px-3">إجراء</th>
-            </tr>
-          </thead>
-          <tbody id="tracked-urls-body" class="divide-y divide-slate-800"></tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- سجل آخر التحديثات التاريخية -->
-    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-6">
-      <h2 class="text-xl font-bold text-white mb-4">آخر قراءات الأسعار المسجلة (price_history)</h2>
-      <div class="overflow-x-auto">
-        <table class="w-full text-right text-sm">
-          <thead class="text-slate-400 border-b border-slate-800">
-            <tr>
-              <th class="py-3 px-3">المتجر / الرابط</th>
-              <th class="py-3 px-3">السعر</th>
-              <th class="py-3 px-3">وقت الرصد</th>
-            </tr>
-          </thead>
-          <tbody id="history-body" class="divide-y divide-slate-800"></tbody>
-        </table>
-      </div>
-    </section>
-
+    <!-- المحتوى الديناميكي -->
+    <div id="appView"></div>
   </main>
 
   <script>
-    const SUPABASE_URL = "https://undqjytfpxpzwkzaobbm.supabase.co";
-    const SUPABASE_ANON_KEY = "sb_publishable_6hDrqBQqgBrGmBu34FuSWg_P07tU0tG";
+    /**
+     * =========================================================
+     * 1) إعدادات الاتصال بـ Supabase (القراءة العامة anon key)
+     * =========================================================
+     */
+    const CONFIG = {
+      SUPABASE_URL: "https://YOUR_PROJECT_REF.supabase.co",
+      SUPABASE_ANON_KEY: "YOUR_SUPABASE_ANON_KEY",
+      OFFERS_TABLE: "store_offers",
+      HISTORY_TABLE: "price_history"
+    };
 
-    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const CATEGORIES = [
+      { id: "all", name: "جميع الأقسام", icon: "🗂️" },
+      { id: "mobiles", name: "الجوالات والأجهزة", icon: "📱" },
+      { id: "appliances", name: "الأجهزة المنزلية", icon: "🏠" },
+      { id: "supermarket", name: "السوبرماركت", icon: "🛒" },
+      { id: "deals", name: "التخفيضات", icon: "🏷️" }
+    ];
 
-    function cleanText(val, fallback = "") {
-      if (val === null || val === undefined) return fallback;
-      const str = String(val).trim();
-      if (!str) return fallback;
-      const upper = str.toUpperCase();
-      if (upper === "UNDEFINED" || upper === "NULL" || upper === "NAN") {
-        return fallback;
+    const DEMO_OFFERS = [
+      {
+        id: "demo-1",
+        store_domain: "iblackstores.com",
+        platform: "Web",
+        product_url: "https://iblackstores.com",
+        raw_title: "Apple iPhone 18 Pro Max 256GB 5G Burgundy",
+        latest_price: 5699,
+        currency: "SAR",
+        last_status: "ok",
+        last_scraped_at: new Date().toISOString()
+      },
+      {
+        id: "demo-2",
+        store_domain: "almanea.sa",
+        platform: "Web",
+        product_url: "https://almanea.sa",
+        raw_title: "Apple iPhone 18 Pro Max 256GB 12GB RAM 5G Burgundy International Version",
+        latest_price: 5799,
+        currency: "SAR",
+        last_status: "ok",
+        last_scraped_at: new Date().toISOString()
+      },
+      {
+        id: "demo-3",
+        store_domain: "blackbox.com.sa",
+        platform: "Web",
+        product_url: "https://blackbox.com.sa",
+        raw_title: "Apple iPhone 18 Pro Max 6.9-inch 256GB 5G Burgundy",
+        latest_price: 5849,
+        currency: "SAR",
+        last_status: "ok",
+        last_scraped_at: new Date().toISOString()
+      },
+      {
+        id: "demo-4",
+        store_domain: "jarir.com",
+        platform: "Web",
+        product_url: "https://www.jarir.com",
+        raw_title: "Apple iPhone 18 Pro Max 256GB 5G Burgundy",
+        latest_price: 5899,
+        currency: "SAR",
+        last_status: "ok",
+        last_scraped_at: new Date().toISOString()
+      },
+      {
+        id: "demo-5",
+        store_domain: "jarir.com",
+        platform: "Web",
+        product_url: "https://www.jarir.com",
+        raw_title: "Apple iPhone 18 Pro Max 512GB 5G Burgundy",
+        latest_price: 6399,
+        currency: "SAR",
+        last_status: "ok",
+        last_scraped_at: new Date().toISOString()
       }
-      return str;
+    ];
+
+    /**
+     * =========================================================
+     * 2) حالة التطبيق الهرمية
+     * view: 'brands' | 'models' | 'compare'
+     * =========================================================
+     */
+    const state = {
+      offers: [],
+      groups: [],
+      selectedCategory: "all",
+      selectedBrand: null,
+      selectedSpecKey: null,
+      searchQuery: "",
+      view: "brands",
+      historyStack: []
+    };
+
+    function isConfigured() {
+      return (
+        CONFIG.SUPABASE_URL &&
+        !CONFIG.SUPABASE_URL.includes("YOUR_PROJECT_REF") &&
+        CONFIG.SUPABASE_ANON_KEY &&
+        !CONFIG.SUPABASE_ANON_KEY.includes("YOUR_SUPABASE_ANON_KEY")
+      );
     }
 
-    function formatDate(isoStr) {
-      const raw = cleanText(isoStr, "");
-      if (!raw) return "--";
-      const d = new Date(raw);
-      if (Number.isNaN(d.getTime())) return "--";
-      return d.toLocaleString("ar-SA", {
-        year: "numeric", month: "short", day: "numeric",
-        hour: "2-digit", minute: "2-digit"
-      });
-    }
+    async function loadData(showAlert = false) {
+      const notice = document.getElementById("configNotice");
+      if (!isConfigured()) {
+        notice.style.display = "block";
+        state.offers = DEMO_OFFERS;
+        rebuildGroups();
+        renderAll();
+        return;
+      }
 
-    function extractDomain(url) {
-      const cleanUrl = cleanText(url, "");
-      if (!cleanUrl) return "متجر سعودي";
+      notice.style.display = "none";
+      const appView = document.getElementById("appView");
+      appView.innerHTML = `<div class="empty-state">جاري تحميل أحدث الأسعار من قاعدة البيانات...</div>`;
+
       try {
-        return new URL(cleanUrl).hostname.replace(/^www\./, "") || "متجر سعودي";
-      } catch {
-        return cleanUrl;
-      }
-    }
+        const url = `${CONFIG.SUPABASE_URL.replace(/\/+$/, "")}/rest/v1/${CONFIG.OFFERS_TABLE}?select=*&order=latest_price.asc`;
+        const res = await fetch(url, {
+          headers: {
+            apikey: CONFIG.SUPABASE_ANON_KEY,
+            Authorization: `Bearer ${CONFIG.SUPABASE_ANON_KEY}`
+          }
+        });
 
-    function parsePrice(val) {
-      if (val === null || val === undefined || val === "") return null;
-      const num = Number(val);
-      return Number.isFinite(num) && num > 0 ? num : null;
-    }
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
 
-    function pickFirstText(obj, keys, fallback = "") {
-      if (!obj) return fallback;
-      for (const k of keys) {
-        const val = cleanText(obj[k], "");
-        if (val) return val;
-      }
-      return fallback;
-    }
+        const rows = await res.json();
+        state.offers = Array.isArray(rows)
+          ? rows.filter((r) => r.latest_price !== null && r.latest_price !== undefined)
+          : [];
 
-    async function loadOffers() {
-      const { data, error } = await db
-        .from("store_offers")
-        .select("*")
-        .order("latest_price", { ascending: true, nullsFirst: false });
-
-      const grid = document.getElementById("offers-grid");
-      if (error) {
-        grid.innerHTML = `<div class="text-rose-400 text-sm">خطأ في جلب العروض: ${cleanText(error.message, "خطأ غير معروف")}</div>`;
-        return;
-      }
-
-      const list = Array.isArray(data) ? data : [];
-      const validOffers = list.filter(item => parsePrice(item.latest_price) !== null);
-      const minPrice = validOffers.length
-        ? Math.min(...validOffers.map(i => parsePrice(i.latest_price)))
-        : null;
-
-      if (minPrice !== null) {
-        const best = validOffers.find(i => parsePrice(i.latest_price) === minPrice);
-        const bestStore = best
-          ? cleanText(best.store_domain || best.platform, extractDomain(best.product_url))
-          : "متجر سعودي";
-        document.getElementById("lowest-price-val").textContent = `${minPrice.toLocaleString()} SAR`;
-        document.getElementById("lowest-price-store").textContent = `أفضل عرض لدى: ${bestStore}`;
-      } else {
-        document.getElementById("lowest-price-val").textContent = "--";
-        document.getElementById("lowest-price-store").textContent = "لا توجد أسعار متوفرة حالياً";
-      }
-
-      if (list.length) {
-        const latestTime = list
-          .map(d => cleanText(d.last_scraped_at || d.updated_at || d.created_at, ""))
-          .filter(Boolean)
-          .sort()
-          .reverse()[0];
-        document.getElementById("last-updated-val").textContent = formatDate(latestTime);
-      } else {
-        document.getElementById("last-updated-val").textContent = "--";
-      }
-
-      if (!list.length) {
-        grid.innerHTML = `<div class="text-slate-400 text-sm">لا توجد عروض مسجلة حالياً.</div>`;
-        return;
-      }
-
-      grid.innerHTML = list.map(offer => {
-        const price = parsePrice(offer.latest_price);
-        const isLowest = price !== null && price === minPrice;
-        const offerUrl = cleanText(offer.product_url || offer.url, "#");
-        const storeBadge = cleanText(
-          offer.store_domain || offer.platform || offer.store_name,
-          extractDomain(offerUrl)
-        );
-        const titleText = cleanText(offer.raw_title || offer.title || offer.product_name, "منتج مراقب");
-
-        const linkHtml = offerUrl && offerUrl !== "#"
-          ? `<a href="${offerUrl}" target="_blank" rel="noopener noreferrer"
-                class="bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-slate-200 text-xs font-bold px-4 py-2.5 rounded-xl transition">
-                فتح المتجر ↗
-              </a>`
-          : `<span class="text-xs text-slate-500">لا يوجد رابط</span>`;
-
-        return `
-          <div class="bg-slate-900 border ${isLowest ? 'border-emerald-500/70 ring-1 ring-emerald-500/30' : 'border-slate-800'} rounded-2xl p-5 flex flex-col justify-between gap-4">
-            <div>
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-lg bg-slate-800 text-sky-400">
-                  ${storeBadge}
-                </span>
-                ${isLowest ? '<span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-400">أقل سعر 🔥</span>' : ''}
-              </div>
-              <h3 class="text-base font-bold text-slate-100 mt-3 line-clamp-2">
-                ${titleText}
-              </h3>
-            </div>
-            <div class="flex items-end justify-between pt-3 border-t border-slate-800/80">
-              <div>
-                <div class="text-xs text-slate-400">السعر الحالي</div>
-                <div class="text-2xl font-extrabold ${isLowest ? 'text-emerald-400' : 'text-white'}">
-                  ${price !== null ? `${price.toLocaleString()} <span class="text-sm font-normal text-slate-400">SAR</span>` : 'غير متوفر'}
-                </div>
-              </div>
-              ${linkHtml}
-            </div>
+        rebuildGroups();
+        renderAll();
+        if (showAlert) {
+          console.log("تم تحديث العروض بنجاح:", state.offers.length);
+        }
+      } catch (err) {
+        console.error("خطأ في جلب العروض:", err);
+        appView.innerHTML = `
+          <div class="empty-state">
+            <p style="font-weight:800;color:#b91c1c;margin-bottom:8px;">تعذر جلب البيانات من Supabase</p>
+            <p style="font-size:13px;">تأكد من تفعيل سياسة القراءة (SELECT) على جدول <code>${CONFIG.OFFERS_TABLE}</code> وصحة الرابط والمفتاح العام.</p>
           </div>
         `;
-      }).join("");
-    }
-    async function loadSearchQueries() {
-      const { data, error } = await db
-        .from("search_queries")
-        .select("*")
-        .order("created_at", { ascending: false });
-
-      const container = document.getElementById("queries-list");
-      if (error) {
-        container.innerHTML = `<div class="text-rose-400 text-sm">خطأ في جلب كلمات البحث: ${cleanText(error.message, "خطأ غير معروف")}</div>`;
-        return;
       }
-
-      const list = Array.isArray(data) ? data : [];
-      if (!list.length) {
-        container.innerHTML = `<div class="text-slate-400 text-sm">لا توجد كلمات بحث تلقائي مضافة بعد.</div>`;
-        return;
-      }
-
-      container.innerHTML = list.map(q => {
-        const text = cleanText(q.query_text, "بدون اسم");
-        const active = q.is_active !== false;
-        return `
-          <div class="bg-slate-800/90 border border-slate-700 rounded-xl px-3.5 py-2 flex items-center gap-2.5 text-sm">
-            <span class="font-medium text-slate-100">${text}</span>
-            <button onclick="toggleQueryStatus('${q.id}', ${!active})"
-              class="px-2 py-0.5 rounded-lg text-xs font-bold ${active ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-700 text-slate-400'}">
-              ${active ? 'نشط' : 'متوقف'}
-            </button>
-            <button onclick="deleteQuery('${q.id}')" class="text-rose-400 hover:text-rose-300 text-xs font-bold">
-              حذف
-            </button>
-          </div>
-        `;
-      }).join("");
     }
 
-    async function loadTrackedUrls() {
-      const { data, error } = await db
-        .from("tracked_urls")
-        .select("*")
-        .order("created_at", { ascending: false });
+    /**
+     * =========================================================
+     * 3) استخراج القسم والماركة وبصمة المواصفات الدقيقة (بدون دمج خاطئ)
+     * =========================================================
+     */
+    function detectCategory(offer) {
+      if (offer.category) return String(offer.category).toLowerCase();
+      const t = (offer.raw_title || "").toLowerCase();
 
-      const tbody = document.getElementById("tracked-urls-body");
-      if (error) {
-        tbody.innerHTML = `<tr><td colspan="5" class="py-4 text-rose-400">${cleanText(error.message, "خطأ في التحميل")}</td></tr>`;
-        return;
+      if (/(iphone|galaxy|pixel|ipad|macbook|airpods|watch|جوال|ايفون|سامسونج|سماعة|ساعة|تابلت|لابتوب)/.test(t)) {
+        return "mobiles";
       }
-
-      const list = Array.isArray(data) ? data : [];
-      const activeCount = list.filter(u => u.is_active !== false).length;
-      document.getElementById("active-stores-count").textContent = activeCount;
-
-      if (!list.length) {
-        tbody.innerHTML = `<tr><td colspan="5" class="py-4 text-slate-400 text-center">لا توجد روابط متابعة حالياً.</td></tr>`;
-        return;
+      if (/(ثلاجة|غسالة|مكيف|فرن|ميكروويف|مكنسة|تلفاز|شاشة|دفاية|غلاية)/.test(t)) {
+        return "appliances";
       }
-
-      tbody.innerHTML = list.map(row => {
-        const productName = cleanText(row.product_name, "-");
-        const storeName = cleanText(row.store_name, extractDomain(row.url));
-        const rowUrl = cleanText(row.url, "#");
-        const active = row.is_active !== false;
-
-        return `
-          <tr class="hover:bg-slate-800/40">
-            <td class="py-3 px-3 font-medium text-slate-200">${productName}</td>
-            <td class="py-3 px-3 text-sky-400">${storeName}</td>
-            <td class="py-3 px-3 max-w-xs truncate text-slate-400" dir="ltr">
-              <a href="${rowUrl}" target="_blank" rel="noopener noreferrer" class="hover:underline">${rowUrl}</a>
-            </td>
-            <td class="py-3 px-3">
-              <button onclick="toggleUrlStatus('${row.id}', ${!active})"
-                class="px-2.5 py-1 rounded-lg text-xs font-bold ${active ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-700 text-slate-400'}">
-                ${active ? 'نشط' : 'متوقف'}
-              </button>
-            </td>
-            <td class="py-3 px-3">
-              <button onclick="deleteUrl('${row.id}')" class="text-rose-400 hover:text-rose-300 text-xs font-bold">
-                حذف
-              </button>
-            </td>
-          </tr>
-        `;
-      }).join("");
+      if (/(حليب|رز|زيت|سكر|قهوة|شاي|ماء|عصير|مكرونة|تونة|بيض|جبن|لحم|دجاج)/.test(t)) {
+        return "supermarket";
+      }
+      return "mobiles";
     }
 
-    async function loadHistory() {
-      const { data, error } = await db
-        .from("price_history")
-        .select("*")
-        .limit(15);
+    function detectBrand(offer) {
+      if (offer.brand) return String(offer.brand).trim();
+      const t = (offer.raw_title || "").trim();
+      const lower = t.toLowerCase();
 
-      const tbody = document.getElementById("history-body");
-      if (error) {
-        tbody.innerHTML = `<tr><td colspan="3" class="py-4 text-rose-400">${cleanText(error.message, "خطأ في التحميل")}</td></tr>`;
-        return;
+      const knownBrands = [
+        ["Apple", /\b(apple|iphone|ipad|macbook|airpods|watch|ابل|ايفون)\b/i],
+        ["Samsung", /\b(samsung|galaxy|سامسونج|جالكسي)\b/i],
+        ["Huawei", /\b(huawei|honor|هواوي|اونر)\b/i],
+        ["Xiaomi", /\b(xiaomi|redmi|poco|شاومي)\b/i],
+        ["Sony", /\b(sony|playstation|سوني)\b/i],
+        ["LG", /\b(lg|ال جي)\b/i],
+        ["Almarai", /\b(almarai|المراعي)\b/i]
+      ];
+
+      for (const [brandName, regex] of knownBrands) {
+        if (regex.test(lower)) return brandName;
       }
 
-      const list = Array.isArray(data) ? data : [];
-      const sorted = [...list].sort((a, b) => {
-        const da = new Date(cleanText(a.checked_at || a.recorded_at || a.created_at, 0));
-        const dbDate = new Date(cleanText(b.checked_at || b.recorded_at || b.created_at, 0));
-        return dbDate - da;
+      const firstToken = t.split(/\s+/)[0];
+      return firstToken ? firstToken.charAt(0).toUpperCase() + firstToken.slice(1) : "ماركات أخرى";
+    }
+
+    function extractSpecs(title) {
+      const text = title || "";
+      const storageMatch = text.match(/\b(\d+\s*(?:TB|GB|تيرا|جيجا))\b/i);
+      const ramMatch = text.match(/\b(\d+\s*GB)\s*(?:RAM|رام)\b/i);
+      const screenMatch = text.match(/\b(\d+(?:\.\d+)?\s*(?:inch|inches|بوصة|انش))\b/i);
+      const colorMatch = text.match(/\b(black|white|blue|green|red|gold|silver|titanium|burgundy|natural|desert|أسود|أبيض|أزرق|أخضر|ذهبي|فضي)\b/i);
+      const netMatch = text.match(/\b(5G|4G|Wi-Fi|Cellular)\b/i);
+
+      return {
+        storage: storageMatch ? storageMatch[1].toUpperCase().replace(/\s+/g, "") : null,
+        ram: ramMatch ? `${ramMatch[1].toUpperCase().replace(/\s+/g, "")} RAM` : null,
+        screen: screenMatch ? screenMatch[1] : null,
+        color: colorMatch ? colorMatch[1].toLowerCase() : null,
+        network: netMatch ? netMatch[1].toUpperCase() : null
+      };
+    }
+
+    function buildModelName(title, brand) {
+      let clean = (title || "").trim();
+      if (!clean) return "منتج غير مسمى";
+      // إزالة الكلمات الإضافية العامة مع الحفاظ على الموديل والسعة واللون لعدم الدمج الخاطئ
+      clean = clean
+        .replace(/\b(international\s*version|نسخة\s*عالمية|ضمان\s*سنتين|شحن\s*مجاني)\b/gi, "")
+        .replace(/\s{2,}/g, " ")
+        .trim();
+
+      if (brand && !clean.toLowerCase().startsWith(brand.toLowerCase())) {
+        return `${brand} ${clean}`;
+      }
+      return clean;
+    }
+
+    function buildStrictSpecKey(category, brand, modelName, specs) {
+      // بصمة صارمة تمنع دمج سعات أو ألوان أو إصدارات مختلفة
+      const parts = [
+        category,
+        brand.toLowerCase(),
+        modelName.toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, "-"),
+        specs.storage || "std-storage",
+        specs.color || "std-color",
+        specs.network || "std-net"
+      ];
+      return parts.join("|");
+    }
+
+    function rebuildGroups() {
+      const map = new Map();
+
+      for (const offer of state.offers) {
+        const category = detectCategory(offer);
+        const brand = detectBrand(offer);
+        const specs = extractSpecs(offer.raw_title);
+        const modelName = buildModelName(offer.raw_title, brand);
+        const specKey = buildStrictSpecKey(category, brand, modelName, specs);
+
+        const specSummaryItems = [];
+        if (specs.storage) specSummaryItems.push(`السعة: ${specs.storage}`);
+        if (specs.ram) specSummaryItems.push(`الرام: ${specs.ram}`);
+        if (specs.screen) specSummaryItems.push(`الشاشة: ${specs.screen}`);
+        if (specs.color) specSummaryItems.push(`اللون: ${specs.color}`);
+        if (specs.network) specSummaryItems.push(`الاتصال: ${specs.network}`);
+
+        if (!map.has(specKey)) {
+          map.set(specKey, {
+            specKey,
+            category,
+            brand,
+            modelName,
+            specsSummary: specSummaryItems.length ? specSummaryItems.join(" • ") : "مواصفات قياسية حسب العرض",
+            offers: []
+          });
+        }
+
+        map.get(specKey).offers.push({
+          ...offer,
+          priceNum: Number(offer.latest_price)
+        });
+      }
+
+      const groups = Array.from(map.values()).map((g) => {
+        g.offers.sort((a, b) => a.priceNum - b.priceNum);
+        const prices = g.offers.map((o) => o.priceNum);
+        g.minPrice = Math.min(...prices);
+        g.maxPrice = Math.max(...prices);
+        g.storesCount = new Set(g.offers.map((o) => o.store_domain)).size;
+        return g;
       });
 
-      if (!sorted.length) {
-        tbody.innerHTML = `<tr><td colspan="3" class="py-4 text-slate-400 text-center">لا توجد قراءات مسجلة بعد.</td></tr>`;
+      state.groups = groups;
+    }
+
+    /**
+     * =========================================================
+     * 4) التنقل والبحث والعرض الهرمي
+     * =========================================================
+     */
+    function pushHistory() {
+      state.historyStack.push({
+        view: state.view,
+        selectedCategory: state.selectedCategory,
+        selectedBrand: state.selectedBrand,
+        selectedSpecKey: state.selectedSpecKey
+      });
+    }
+
+    function goBack() {
+      const prev = state.historyStack.pop();
+      if (!prev) {
+        resetToHome();
         return;
       }
+      state.view = prev.view;
+      state.selectedCategory = prev.selectedCategory;
+      state.selectedBrand = prev.selectedBrand;
+      state.selectedSpecKey = prev.selectedSpecKey;
+      renderAll();
+    }
 
-      tbody.innerHTML = sorted.map(item => {
-        const label = cleanText(item.store_name || item.store_domain, extractDomain(item.url || ""));
-        const price = parsePrice(item.price);
-        const timeStr = formatDate(item.checked_at || item.recorded_at || item.created_at);
+    function resetToHome() {
+      state.historyStack = [];
+      state.selectedCategory = "all";
+      state.selectedBrand = null;
+      state.selectedSpecKey = null;
+      state.view = "brands";
+      renderAll();
+    }
 
-        return `
-          <tr class="hover:bg-slate-800/40">
-            <td class="py-3 px-3 text-slate-300">${label}</td>
-            <td class="py-3 px-3 font-bold text-emerald-400">${price !== null ? `${price.toLocaleString()} SAR` : "--"}</td>
-            <td class="py-3 px-3 text-slate-400 text-xs">${timeStr}</td>
-          </tr>
-        `;
+    function selectCategory(catId) {
+      pushHistory();
+      state.selectedCategory = catId;
+      state.selectedBrand = null;
+      state.selectedSpecKey = null;
+      state.view = "brands";
+      renderAll();
+    }
+
+    function selectBrand(brandName) {
+      pushHistory();
+      state.selectedBrand = brandName;
+      state.selectedSpecKey = null;
+      state.view = "models";
+      renderAll();
+    }
+
+    function openComparison(specKey) {
+      pushHistory();
+      state.selectedSpecKey = specKey;
+      state.view = "compare";
+      renderAll();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function handleSearch(val) {
+      state.searchQuery = (val || "").trim().toLowerCase();
+      if (state.searchQuery && state.view === "compare") {
+        state.view = "models";
+      } else if (state.searchQuery && state.view === "brands") {
+        state.view = "models";
+      }
+      renderAll();
+    }
+
+    function getFilteredGroups() {
+      return state.groups.filter((g) => {
+        const matchCat = state.selectedCategory === "all" || state.selectedCategory === "deals" || g.category === state.selectedCategory;
+        const matchBrand = !state.selectedBrand || g.brand === state.selectedBrand;
+        const matchSearch =
+          !state.searchQuery ||
+          `${g.brand} ${g.modelName} ${g.specsSummary} ${g.offers.map((o) => o.store_domain).join(" ")}`
+            .toLowerCase()
+            .includes(state.searchQuery);
+        return matchCat && matchBrand && matchSearch;
+      });
+    }
+
+    function renderCategories() {
+      const strip = document.getElementById("categoryStrip");
+      strip.innerHTML = CATEGORIES.map((c) => {
+        const active = state.selectedCategory === c.id ? "active" : "";
+        return `<button class="cat-pill ${active}" onclick="selectCategory('${c.id}')">${c.icon} ${c.name}</button>`;
       }).join("");
     }
 
-    document.getElementById("add-query-form").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const input = document.getElementById("new-query-text");
-      const query_text = cleanText(input.value, "");
-      if (!query_text) return;
+    function renderBreadcrumb() {
+      const bc = document.getElementById("breadcrumb");
+      const backBtn = document.getElementById("backBtn");
+      backBtn.style.display = state.historyStack.length > 0 ? "inline-flex" : "none";
 
-      const { error } = await db
-        .from("search_queries")
-        .upsert([{ query_text, is_active: true }], { onConflict: "query_text" });
+      const catObj = CATEGORIES.find((c) => c.id === state.selectedCategory) || CATEGORIES[0];
+      const parts = [
+        `<span class="crumb" onclick="resetToHome()">الرئيسية</span>`,
+        `<span class="crumb-sep">/</span>`,
+        `<span class="crumb ${!state.selectedBrand && state.view === "brands" ? "current" : ""}" onclick="selectCategory('${catObj.id}')">${catObj.name}</span>`
+      ];
 
-      if (error) {
-        alert("تعذرت الإضافة: " + cleanText(error.message, "خطأ غير معروف"));
+      if (state.selectedBrand) {
+        parts.push(`<span class="crumb-sep">/</span>`);
+        parts.push(
+          `<span class="crumb ${state.view === "models" ? "current" : ""}" onclick="selectBrand('${escapeHtml(state.selectedBrand)}')">${escapeHtml(state.selectedBrand)}</span>`
+        );
+      }
+
+      if (state.view === "compare" && state.selectedSpecKey) {
+        const grp = state.groups.find((g) => g.specKey === state.selectedSpecKey);
+        parts.push(`<span class="crumb-sep">/</span>`);
+        parts.push(`<span class="crumb current">${escapeHtml(grp ? grp.modelName : "مقارنة العروض")}</span>`);
+      }
+
+      bc.innerHTML = parts.join("");
+    }
+
+    function renderAll() {
+      renderCategories();
+      renderBreadcrumb();
+
+      if (state.view === "compare" && state.selectedSpecKey) {
+        renderComparisonView();
         return;
       }
-      input.value = "";
-      loadSearchQueries();
-    });
 
-    async function toggleQueryStatus(id, newState) {
-      await db.from("search_queries").update({ is_active: Boolean(newState) }).eq("id", id);
-      loadSearchQueries();
-    }
-
-    async function deleteQuery(id) {
-      if (!confirm("هل تريد حذف كلمة البحث التلقائي؟")) return;
-      await db.from("search_queries").delete().eq("id", id);
-      loadSearchQueries();
-    }
-
-    document.getElementById("add-url-form").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const product_name = cleanText(document.getElementById("new-product-name").value, "");
-      const store_name = cleanText(document.getElementById("new-store-name").value, "");
-      const url = cleanText(document.getElementById("new-url").value, "");
-      if (!product_name || !store_name || !url) return;
-
-      const { error } = await db.from("tracked_urls").insert([{ product_name, store_name, url, is_active: true }]);
-      if (error) {
-        alert("تعذرت الإضافة: " + cleanText(error.message, "خطأ غير معروف"));
+      if (state.view === "brands" && !state.searchQuery) {
+        renderBrandsView();
         return;
       }
-      e.target.reset();
-      loadTrackedUrls();
-    });
 
-    async function toggleUrlStatus(id, newState) {
-      await db.from("tracked_urls").update({ is_active: Boolean(newState) }).eq("id", id);
-      loadTrackedUrls();
+      renderModelsView();
     }
 
-    async function deleteUrl(id) {
-      if (!confirm("هل تريد حذف هذا الرابط من المراقبة؟")) return;
-      await db.from("tracked_urls").delete().eq("id", id);
-      loadTrackedUrls();
+    function renderBrandsView() {
+      const appView = document.getElementById("appView");
+      const groupsInCat = state.groups.filter(
+        (g) => state.selectedCategory === "all" || state.selectedCategory === "deals" || g.category === state.selectedCategory
+      );
+
+      const brandMap = new Map();
+      for (const g of groupsInCat) {
+        if (!brandMap.has(g.brand)) {
+          brandMap.set(g.brand, { brand: g.brand, modelsCount: 0, minPrice: g.minPrice });
+        }
+        const entry = brandMap.get(g.brand);
+        entry.modelsCount += 1;
+        if (g.minPrice < entry.minPrice) entry.minPrice = g.minPrice;
+      }
+
+      const brands = Array.from(brandMap.values()).sort((a, b) => a.brand.localeCompare(b.brand, "ar"));
+
+      if (!brands.length) {
+        appView.innerHTML = `<div class="empty-state">لا توجد ماركات متاحة في هذا القسم حالياً.</div>`;
+        return;
+      }
+
+      appView.innerHTML = `
+        <div class="section-head">
+          <h2 class="section-title">اختر الماركة</h2>
+          <span class="section-meta">${brands.length} ماركة</span>
+        </div>
+        <div class="grid">
+          ${brands
+            .map(
+              (b) => `
+            <div class="card" onclick="selectBrand('${escapeAttr(b.brand)}')">
+              <div>
+                <div class="badge-row" style="margin-bottom:10px;">
+                  <span class="badge badge-primary">ماركة</span>
+                  <span class="badge">${b.modelsCount} نسخة بمواصفات</span>
+                </div>
+                <div class="card-title">${escapeHtml(b.brand)}</div>
+              </div>
+              <div class="price-row">
+                <span class="price-sub">يبدأ من</span>
+                <span class="price-main">${formatPrice(b.minPrice)} ر.س</span>
+              </div>
+            </div>
+          `
+            )
+            .join("")}
+        </div>
+      `;
     }
 
-    function loadAllData() {
-      loadOffers();
-      loadSearchQueries();
-      loadTrackedUrls();
-      loadHistory();
+    function renderModelsView() {
+      const appView = document.getElementById("appView");
+      const list = getFilteredGroups();
+
+      if (!list.length) {
+        appView.innerHTML = `<div class="empty-state">لا توجد موديلات مطابقة للاختيار أو البحث الحالي.</div>`;
+        return;
+      }
+
+      appView.innerHTML = `
+        <div class="section-head">
+          <h2 class="section-title">الموديلات والمواصفات المحددة</h2>
+          <span class="section-meta">${list.length} بطاقة مواصفات مستقلة</span>
+        </div>
+        <div class="grid">
+          ${list
+            .map(
+              (g) => `
+            <div class="card" onclick="openComparison('${escapeAttr(g.specKey)}')">
+              <div>
+                <div class="badge-row" style="margin-bottom:10px;">
+                  <span class="badge badge-primary">${escapeHtml(g.brand)}</span>
+                  <span class="badge badge-warn">${g.offers.length} عروض</span>
+                </div>
+                <div class="card-title" style="margin-bottom:8px;">${escapeHtml(g.modelName)}</div>
+                <div class="specs-box">${escapeHtml(g.specsSummary)}</div>
+              </div>
+              <div class="price-row">
+                <div>
+                  <div class="price-sub">أقل سعر حالياً</div>
+                  <div class="price-main">${formatPrice(g.minPrice)} ر.س</div>
+                </div>
+                <span class="btn btn-primary" style="padding:7px 12px;font-size:12px;">مقارنة العروض ←</span>
+              </div>
+            </div>
+          `
+            )
+            .join("")}
+        </div>
+      `;
     }
 
-    loadAllData();
+    async function renderComparisonView() {
+      const appView = document.getElementById("appView");
+      const group = state.groups.find((g) => g.specKey === state.selectedSpecKey);
+
+      if (!group) {
+        appView.innerHTML = `<div class="empty-state">لم يتم العثور على المواصفات المطلوبة.</div>`;
+        return;
+      }
+
+      const diff = group.maxPrice - group.minPrice;
+
+      appView.innerHTML = `
+        <section class="compare-header">
+          <div class="compare-top">
+            <div>
+              <div class="badge-row" style="margin-bottom:8px;">
+                <span class="badge badge-primary">${escapeHtml(group.brand)}</span>
+                <span class="badge">مقارنة لنفس المواصفات فقط</span>
+              </div>
+              <h1 class="compare-title">${escapeHtml(group.modelName)}</h1>
+              <p style="color:var(--muted);font-size:13.5px;margin-top:4px;">${escapeHtml(group.specsSummary)}</p>
+            </div>
+            <button class="btn" onclick="goBack()">← العودة للقائمة</button>
+          </div>
+
+          <div class="stats-grid">
+            <div class="stat-card">
+              <div class="stat-label">أقل سعر متوفر</div>
+              <div class="stat-val" style="color:var(--primary);">${formatPrice(group.minPrice)} ر.س</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">أعلى سعر متوفر</div>
+              <div class="stat-val">${formatPrice(group.maxPrice)} ر.س</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">فارق التوفير</div>
+              <div class="stat-val" style="color:var(--accent);">${formatPrice(diff)} ر.س</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">عدد العروض المتاحة</div>
+              <div class="stat-val">${group.offers.length}</div>
+            </div>
+          </div>
+        </section>
+
+        <div class="section-head">
+          <h2 class="section-title">عروض المتاجر لنفس المواصفات</h2>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>الترتيب</th>
+                <th>المتجر</th>
+                <th>عنوان العرض في المتجر</th>
+                <th>السعر</th>
+                <th>آخر تحديث</th>
+                <th>الانتقال للمتجر</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${group.offers
+                .map((offer, idx) => {
+                  const isBest = idx === 0;
+                  return `
+                    <tr class="${isBest ? "best-offer" : ""}">
+                      <td>${isBest ? `<span class="badge badge-primary">الأفضل #1</span>` : `#${idx + 1}`}</td>
+                      <td><strong>${escapeHtml(offer.store_domain || "متجر")}</strong></td>
+                      <td style="max-width:340px;">${escapeHtml(offer.raw_title || "")}</td>
+                      <td><strong style="color:${isBest ? "var(--primary)" : "inherit"};">${formatPrice(offer.priceNum)} ${escapeHtml(offer.currency || "SAR")}</strong></td>
+                      <td style="color:var(--muted);font-size:12.5px;">${formatDate(offer.last_scraped_at)}</td>
+                      <td>
+                        <a class="store-link" href="${escapeAttr(offer.product_url || "#")}" target="_blank" rel="noopener noreferrer">
+                          زيارة المتجر ↗
+                        </a>
+                      </td>
+                    </tr>
+                  `;
+                })
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+
+        <div class="section-head">
+          <h2 class="section-title">سجل تغير الأسعار</h2>
+        </div>
+        <div id="historyContainer" class="table-wrap">
+          <div class="empty-state" style="padding:22px;">جاري تحميل سجل الأسعار...</div>
+        </div>
+      `;
+
+      loadPriceHistory(group.offers.map((o) => o.id).filter(Boolean));
+    }
+
+    async function loadPriceHistory(offerIds) {
+      const container = document.getElementById("historyContainer");
+      if (!container) return;
+
+      if (!isConfigured() || !offerIds.length) {
+        container.innerHTML = `<div class="empty-state" style="padding:20px;">سيظهر هنا سجل الأسعار التاريخي بمجرد قراءة جدول <code>${CONFIG.HISTORY_TABLE}</code> من Supabase.</div>`;
+        return;
+      }
+
+      try {
+        const inFilter = offerIds.map((id) => `"${id}"`).join(",");
+        const url = `${CONFIG.SUPABASE_URL.replace(/\/+$/, "")}/rest/v1/${CONFIG.HISTORY_TABLE}?offer_id=in.(${encodeURIComponent(inFilter)})&order=recorded_at.desc&limit=25`;
+        const res = await fetch(url, {
+          headers: {
+            apikey: CONFIG.SUPABASE_ANON_KEY,
+            Authorization: `Bearer ${CONFIG.SUPABASE_ANON_KEY}`
+          }
+        });
+
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+
+        const historyRows = await res.json();
+        if (!Array.isArray(historyRows) || !historyRows.length) {
+          container.innerHTML = `<div class="empty-state" style="padding:20px;">لا توجد قراءات سابقة مسجلة بعد لهذا المنتج.</div>`;
+          return;
+        }
+
+        const offerMap = new Map(state.offers.map((o) => [String(o.id), o.store_domain]));
+
+        container.innerHTML = `
+          <table>
+            <thead>
+              <tr>
+                <th>المتجر</th>
+                <th>السعر المسجل</th>
+                <th>تاريخ التسجيل</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${historyRows
+                .map(
+                  (h) => `
+                <tr>
+                  <td><strong>${escapeHtml(offerMap.get(String(h.offer_id)) || "عرض")}</strong></td>
+                  <td>${formatPrice(Number(h.price))} ${escapeHtml(h.currency || "SAR")}</td>
+                  <td style="color:var(--muted);font-size:12.5px;">${formatDate(h.recorded_at || h.created_at)}</td>
+                </tr>
+              `
+                )
+                .join("")}
+            </tbody>
+          </table>
+        `;
+      } catch (e) {
+        container.innerHTML = `<div class="empty-state" style="padding:20px;">تعذر تحميل سجل الأسعار حالياً.</div>`;
+      }
+    }
+
+    function formatPrice(num) {
+      if (typeof num !== "number" || Number.isNaN(num)) return "—";
+      return num.toLocaleString("en-US", { maximumFractionDigits: 2 });
+    }
+
+    function formatDate(iso) {
+      if (!iso) return "—";
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return "—";
+      return d.toLocaleDateString("ar-SA", { year: "numeric", month: "short", day: "numeric" });
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function escapeAttr(str) {
+      return escapeHtml(str).replace(/'/g, "&#39;");
+    }
+
+    loadData();
   </script>
 </body>
 </html>
