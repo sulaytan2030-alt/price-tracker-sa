@@ -32,7 +32,7 @@ def upsert_offer(item: dict) -> dict | None:
         "last_scraped_at": item.get("scraped_at"),
     }
 
-endpoint = f"{SUPABASE_URL}/rest/v1/store_offers?on_conflict=product_url"
+    endpoint = f"{SUPABASE_URL}/rest/v1/store_offers?on_conflict=product_url"
     resp = requests.post(endpoint, headers=HEADERS, json=payload, timeout=15)
     if not resp.ok:
         print("Supabase error response:", resp.status_code, resp.text)
