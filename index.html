@@ -876,12 +876,38 @@
       ].join("|");
     }
 
+    function detectProductLine(title, brand) {
+      const norm = normalizeArabicAndEnglishSpecs(title);
+      if (/\biphone\b/i.test(norm)) return "iPhone (آيفون)";
+      if (/\bipad\b/i.test(norm)) return "iPad (آيباد)";
+      if (/\bmacbook\b/i.test(norm)) return "MacBook (ماك بوك)";
+      if (/\bairpods\b/i.test(norm)) return "AirPods (سماعات)";
+      if (/\b(apple\s*watch|watch)\b/i.test(norm)) return "Apple Watch (ساعات)";
+      if (/\bgalaxy\s*s\d+|\bgalaxy\s*a\d+|\bgalaxy\s*z\b/i.test(norm)) return "Galaxy (جالكسي)";
+      return `${brand} (أجهزة متنوعة)`;
+    }
+
+    function extractBaseModelOnly(title) {
+      const norm = normalizeArabicAndEnglishSpecs(title);
+      const iphoneMatch = norm.match(/\biphone\s+(\d+(?:\s*(?:pro\s*max|pro|plus|mini|air|e))?)\b/i);
+      if (iphoneMatch) {
+        const suffix = iphoneMatch[1]
+          .split(/\s+/)
+          .map((w) => (w ? w.charAt(0).toUpperCase() + w.slice(1) : ""))
+          .join(" ");
+        return `iPhone ${suffix}`;
+      }
+      return buildModelName(title, "", {}).split(" - ")[0];
+    }
+
     function rebuildGroups() {
       const map = new Map();
 
       for (const offer of state.offers) {
         const category = detectCategory(offer);
         const brand = detectBrand(offer);
+        const productLine = detectProductLine(offer.raw_title, brand);
+        const baseModel = extractBaseModelOnly(offer.raw_title);
         const specs = extractSpecs(offer.raw_title);
         const modelName = buildModelName(offer.raw_title, brand, specs);
         const specKey = buildStrictSpecKey(category, brand, modelName, specs);
@@ -897,6 +923,8 @@
             specKey,
             category,
             brand,
+            productLine,
+            baseModel,
             modelName,
             specsSummary: specSummaryItems.length ? specSummaryItems.join(" • ") : "مواصفات قياسية حسب العرض",
             offers: []
