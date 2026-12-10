@@ -298,7 +298,7 @@ def fetch_candidates_via_zenrows(query_text: str) -> List[Dict[str, Any]]:
                     continue
 
                 lower_url = clean_url.lower()
-                is_product = ("/dp/" in lower_url) or ("/p/" in lower_url)
+                is_product = ("/p/" in lower_url) or ("/product" in lower_url) or ("-html.html" in lower_url)
                 if not is_product:
                     continue
 
